@@ -22,3 +22,18 @@ export function localBounds() {
   const [maxX, minZ] = project(BBOX.north, BBOX.east);
   return { minX, minZ, maxX, maxZ };
 }
+
+/** Inverse of `project`: local metres back to [lat, lon]. */
+export function unproject(x: number, z: number): [number, number] {
+  return [ORIGIN.lat - z / (RAD * R), ORIGIN.lon + x / (RAD * R * COS0)];
+}
+
+/** Reads the height grid written by build-terrain.ts. */
+export async function loadHeightmap() {
+  const { readFileSync } = await import('node:fs');
+  const { Heightmap } = await import('../../src/world/heightmap.ts');
+  const dir = new URL('../../public/world/', import.meta.url);
+  const meta = JSON.parse(readFileSync(new URL('terrain.json', dir), 'utf8'));
+  const buf = readFileSync(new URL('terrain.bin', dir));
+  return Heightmap.fromBinary(meta, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+}

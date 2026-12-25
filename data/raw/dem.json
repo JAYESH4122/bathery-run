@@ -1,0 +1,11 @@
+{
+ "source": "Copernicus DEM GLO-30 (DSM), tile N11 E076",
+ "attribution": "(c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+ "cols": 353,
+ "rows": 317,
+ "lon0": 76.21111111111111,
+ "lat0": 11.70888888888889,
+ "dlon": 0.0002777777777777778,
+ "dlat": -0.0002777777777777778,
+ "scale": 0.1
+}

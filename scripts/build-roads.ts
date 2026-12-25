@@ -8,12 +8,17 @@
  * - keeps drivable classes only
  * - clips to the play area
  * - splits ways at shared nodes so every segment runs junction to junction
- * - simplifies and quantises to decimetres
+ * - simplifies, adds a point at least every 12 m, quantises to decimetres
+ * - gives every point a height: terrain height, relaxed along the road graph
+ *   so gradients are smooth, crossings agree and roads clear the streams
+ *
+ * Needs public/world/terrain.* and water.json (world:terrain, world:land).
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BBOX, ORIGIN, localBounds, project } from './lib/area.ts';
+import { BBOX, ORIGIN, loadHeightmap, localBounds, project } from './lib/area.ts';
+import { densify } from './lib/lines.ts';
 import { ROAD_CLASSES } from '../src/world/roadClasses.ts';
 
 type OsmWay = {
@@ -30,6 +35,12 @@ const outPath = resolve(here, '../public/world/roads.json');
 
 const SCALE = 0.1; // metres per stored unit
 const SIMPLIFY_TOLERANCE = 0.25; // metres
+const MAX_PIECE = 12; // metres between stored points
+const Y_SCALE = 0.01;
+/** Distance over which a bump in the terrain is spread along a road. */
+const GRADE_LENGTH = 55;
+/** Roads stay at least this far above any water they cross. */
+const WATER_CLEARANCE = 0.6;
 
 const raw = JSON.parse(readFileSync(inPath, 'utf8')) as { elements: OsmWay[]; source?: string };
 const classIndex = new Map(ROAD_CLASSES.map((c, i) => [c.id, i]));
@@ -57,7 +68,7 @@ for (const w of ways) {
 }
 
 type Pt = [number, number];
-type Seg = { c: number; n: number; o: number; a: number; b: number; p: number[]; id: number };
+type Seg = { c: number; n: number; o: number; a: number; b: number; p: number[]; id: number; y: number[] };
 
 const names: string[] = [];
 const nameIndex = new Map<string, number>();
@@ -121,7 +132,7 @@ function emit(w: OsmWay, pts: Pt[]) {
     if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.05) clean.push(p);
   }
   if (clean.length < 2) return;
-  const s = simplify(clean, SIMPLIFY_TOLERANCE);
+  const s = densify(simplify(clean, SIMPLIFY_TOLERANCE), MAX_PIECE);
   const tags = w.tags!;
   const name = tags['name:en'] ?? tags.name ?? tags.ref ?? '';
   let n = -1;
@@ -143,6 +154,7 @@ function emit(w: OsmWay, pts: Pt[]) {
     b: junction(s[s.length - 1]),
     p: s.flatMap(([x, z]) => [q(x), q(z)]),
     id: w.id,
+    y: [],
   });
 }
 
@@ -167,21 +179,130 @@ for (const w of ways) {
   if (run.length >= 2) emit(w, run);
 }
 
+// 4. Heights. Every stored point is a node; segment ends share their junction's node.
+const hm = await loadHeightmap();
+const water = JSON.parse(readFileSync(resolve(here, '../public/world/water.json'), 'utf8')) as {
+  scale: number; kinds: { width: number }[]; lines: [number, number[], number[]][]; ponds: [number, number[]][];
+};
+const nodeX: number[] = [], nodeZ: number[] = [];
+const junctionNode = new Map<number, number>();
+const segNodes: number[][] = [];
+for (const s of segs) {
+  const ids: number[] = [];
+  const n = s.p.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = i === 0 ? s.a : i === n - 1 ? s.b : -1;
+    let id = j >= 0 ? junctionNode.get(j) : undefined;
+    if (id === undefined) {
+      id = nodeX.length;
+      nodeX.push(s.p[i * 2] * SCALE);
+      nodeZ.push(s.p[i * 2 + 1] * SCALE);
+      if (j >= 0) junctionNode.set(j, id);
+    }
+    ids.push(id);
+  }
+  segNodes.push(ids);
+}
+const N = nodeX.length;
+const links: [number, number][][] = Array.from({ length: N }, () => []);
+const link = (i: number, j: number, k: number) => {
+  links[i].push([j, k]);
+  links[j].push([i, k]);
+};
+for (const ids of segNodes) {
+  for (let i = 1; i < ids.length; i++) {
+    const l = Math.max(1, Math.hypot(nodeX[ids[i]] - nodeX[ids[i - 1]], nodeZ[ids[i]] - nodeZ[ids[i - 1]]));
+    link(ids[i], ids[i - 1], (GRADE_LENGTH * GRADE_LENGTH) / (l * l));
+  }
+}
+// Roads that cross or run side by side without sharing a node still have to agree on height.
+const NEAR = 7;
+const hash = new Map<string, number[]>();
+const cell = (v: number) => Math.floor(v / NEAR);
+for (let i = 0; i < N; i++) {
+  const k = `${cell(nodeX[i])},${cell(nodeZ[i])}`;
+  let l = hash.get(k);
+  if (!l) hash.set(k, (l = []));
+  l.push(i);
+}
+const linked = new Set<number>();
+for (const ids of segNodes) for (let i = 1; i < ids.length; i++) linked.add(Math.min(ids[i], ids[i - 1]) * N + Math.max(ids[i], ids[i - 1]));
+let tied = 0;
+for (let i = 0; i < N; i++) {
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oz = -1; oz <= 1; oz++) {
+      for (const j of hash.get(`${cell(nodeX[i]) + ox},${cell(nodeZ[i]) + oz}`) ?? []) {
+        if (j <= i || linked.has(i * N + j)) continue;
+        if (Math.hypot(nodeX[i] - nodeX[j], nodeZ[i] - nodeZ[j]) > NEAR) continue;
+        link(i, j, 40);
+        tied++;
+      }
+    }
+  }
+}
+// What the terrain says, lifted where a road crosses water.
+const want = new Float64Array(N);
+let lifted = 0;
+for (let i = 0; i < N; i++) {
+  let h = hm.sample(nodeX[i], nodeZ[i]);
+  for (const [kind, p, y] of water.lines) {
+    const reach = water.kinds[kind].width / 2 + 7;
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const ax = p[k] * water.scale, az = p[k + 1] * water.scale;
+      if (Math.abs(ax - nodeX[i]) > 30 || Math.abs(az - nodeZ[i]) > 30) continue;
+      const dx = p[k + 2] * water.scale - ax, dz = p[k + 3] * water.scale - az;
+      const t = Math.max(0, Math.min(1, ((nodeX[i] - ax) * dx + (nodeZ[i] - az) * dz) / (dx * dx + dz * dz || 1e-9)));
+      if (Math.hypot(ax + dx * t - nodeX[i], az + dz * t - nodeZ[i]) > reach) continue;
+      const surface = (y[k / 2] + (y[k / 2 + 1] - y[k / 2]) * t) * water.scale + WATER_CLEARANCE;
+      if (surface > h) {
+        h = surface;
+        lifted++;
+      }
+    }
+  }
+  want[i] = h;
+}
+const height = Float64Array.from(want);
+for (let it = 0; it < 500; it++) {
+  for (let i = 0; i < N; i++) {
+    let num = want[i], den = 1;
+    for (const [j, k] of links[i]) {
+      num += k * height[j];
+      den += k;
+    }
+    height[i] = num / den;
+  }
+}
+let maxGrade = 0, steepMetres = 0, maxCut = 0;
+segs.forEach((s, si) => {
+  const ids = segNodes[si];
+  s.y = ids.map((id) => Math.round(height[id] / Y_SCALE));
+  for (let i = 1; i < ids.length; i++) {
+    const l = Math.hypot(nodeX[ids[i]] - nodeX[ids[i - 1]], nodeZ[ids[i]] - nodeZ[ids[i - 1]]);
+    if (l < 3) continue;
+    const g = Math.abs(height[ids[i]] - height[ids[i - 1]]) / l;
+    maxGrade = Math.max(maxGrade, g);
+    if (g > 0.1) steepMetres += l;
+  }
+});
+for (let i = 0; i < N; i++) maxCut = Math.max(maxCut, Math.abs(height[i] - hm.sample(nodeX[i], nodeZ[i])));
+
 const b = localBounds();
 const out = {
-  version: 1,
+  version: 2,
   attribution: raw.source?.includes('Overture')
     ? 'Map data © OpenStreetMap contributors, via Overture Maps Foundation, ODbL 1.0'
     : 'Map data © OpenStreetMap contributors, ODbL 1.0',
   source: raw.source ?? 'OpenStreetMap via Overpass API',
   origin: ORIGIN,
   scale: SCALE,
+  yScale: Y_SCALE,
   bounds: [b.minX, b.minZ, b.maxX, b.maxZ].map((v) => Math.round(v)),
   classes: ROAD_CLASSES.map((c) => c.id),
   names,
   junctions,
   junctionDegree,
-  segs: segs.map(({ c, n, o, a, b, p }) => [c, n, o, a, b, p]),
+  segs: segs.map(({ c, n, o, a, b, p, y }) => [c, n, o, a, b, p, y]),
 };
 
 mkdirSync(dirname(outPath), { recursive: true });
@@ -205,5 +326,8 @@ console.log(`Segments (junction-split): ${segs.length}`);
 console.log(`Junction / end nodes     : ${junctions.length / 2}`);
 console.log(`Named roads              : ${names.length}`);
 console.log(`Total length             : ${(metres / 1000).toFixed(1)} km`);
+console.log(`Height nodes             : ${N} (${tied} ties between unconnected roads, ${lifted} lifted over water)`);
+console.log(`Gradient                 : max ${(maxGrade * 100).toFixed(1)} %, ${(steepMetres / 1000).toFixed(1)} km steeper than 10 %`);
+console.log(`Largest cut or fill      : ${maxCut.toFixed(1)} m`);
 console.log(`By class                 : ${[...byClass].map(([k, v]) => `${k} ${v}`).join(', ')}`);
 console.log(`Wrote ${outPath} (${(json.length / 1024).toFixed(0)} KB)`);

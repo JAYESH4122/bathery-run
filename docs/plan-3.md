@@ -62,3 +62,10 @@ check build size and tile build time.
 - Headless screenshots: main street, side street, hilltop view, junction from
   above, `?low`. Draw calls, triangles, tile build time, build size.
 - Real frame rate: owner check with `F3`.
+
+## Outcome
+
+Built as planned. 12,780 buildings, 3,154 poles, 30 bus shelters; the whole
+town is 315,000 triangles. 26 tests pass. Not done: buildings beyond the near
+ring, camera-tested frame rate on real hardware (no GPU in the build
+container). Details in `docs/decisions.md`.

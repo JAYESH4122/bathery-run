@@ -125,3 +125,52 @@ Newest at the bottom. One line of what, one of why.
   shadow.
 - **World data is 700 KB raw** (roads 324, terrain 208, water 137, zones 14).
   Total build is 5.5 MB, 1.9 MB of JavaScript gzipped.
+
+## Milestone 3: the town
+
+- **Footprints: Overture buildings, 13,487 in the bbox** (373 from
+  OpenStreetMap, 13,114 from Google Open Buildings). The pipeline keeps 12,780:
+  358 slivers under 14 m2, 329 that sit on a carriageway even after shrinking,
+  6 in water and 14 open shelters are dropped; 833 are pulled back from a road.
+  `buildings.bin` is 377 KB. No names are read from the data at any point.
+- **What a building is comes mostly from where it stands.** Only 228
+  footprints carry a type. The rest are decided from the footprint's seed, its
+  size and its road: plots facing a bigger road near the centre become shops,
+  very large ones halls, tiny ones sheds, the rest houses. Result: 10,679
+  houses, 815 shops, 1,055 sheds, 215 halls, 16 places of worship.
+- **Places of worship, schools and hospitals are plain, quiet buildings** with
+  no shutters or signboards. Real landmark models are milestone 6.
+- **A few quads per building; the wall shader draws the rest.** Windows,
+  doors, shutters, shop interiors, roof tiles and monsoon stains are computed
+  in the fragment shader from each wall's own coordinates. The whole town is
+  315,000 triangles (about 25 per building) and one draw call per tile, and
+  detail stays sharp up close. Median tile build 0.2 ms, worst 2 ms.
+- **Buildings sit level at their highest corner**, with the walls running down
+  the slope as a bare plinth. No terrain flattening for 12,780 plots.
+- **Flat concrete roofs with parapets and water tanks by default; tiled hipped
+  roofs only on plain rectangles** (3,633 of them), where a hip roof can be
+  built without a straight-skeleton solver.
+- **Shop names are invented by pairing a made-up name with a trade** (24 x 20
+  lists, 63 signs drawn), Malayalam over English, painted to one texture at
+  load. Noto Sans Malayalam (OFL, 24 KB) is bundled because many desktops have
+  no Malayalam font. Names that match well-known brands were kept out of the
+  lists by hand.
+- **Street furniture: 3,154 electric poles with three sagging wires, and 30
+  bus shelters at the 33 mapped stops** (3 had no room). Poles go on asphalt
+  roads of residential rank and up, every 44 m, on whichever side is clear.
+  Wires are GL lines and are only drawn within 340 m.
+- **Solid town: one triangle-mesh collider per tile** for walls, poles and
+  shelter walls, present only on the 3 x 3 tiles around the jeep, like the
+  ground. Tested: full throttle into a wall ends outside the building.
+- **The chase camera slides in rather than looking through a building**, using
+  the footprints directly (no physics ray, so trees don't make it twitch).
+- **Trees no longer grow through buildings**, and town ground is broken into
+  earth yards and weedy plots instead of one tan colour.
+- **Performance pass.** Distant wires and water chunks are skipped (about 200
+  fewer draw calls in town). A town-centre view is now about 280 draw calls and
+  600,000 triangles in the scene, of which the town is 60,000; trees (450,000)
+  and ground (470,000) remain the big costs. Real GPU frame time is still
+  unmeasured: the build container has no GPU.
+- **Not done: buildings beyond the near ring.** They would float or sink on the
+  coarse far terrain, which has no road benches. Buildings stop at 896 m
+  (448 m on phones).

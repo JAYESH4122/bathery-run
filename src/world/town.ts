@@ -226,6 +226,52 @@ export class Town {
     return false;
   }
 
+  private readonly tops = new Map<number, number>();
+  /** Height of the top of a building's walls. */
+  private topOf(id: number): number {
+    let top = this.tops.get(id);
+    if (top === undefined) {
+      const f = this.footprints[id], plan = this.plan(f);
+      let hi = -Infinity;
+      for (let i = 0; i < f.ring.length; i += 2) hi = Math.max(hi, this.land.heightAt(f.ring[i], f.ring[i + 1]));
+      top = hi + 0.3 + plan.floors * STOREY * (plan.use === 'worship' ? 1.35 : 1) + plan.parapet + (plan.hipped ? 1.5 : 0);
+      this.tops.set(id, top);
+    }
+    return top;
+  }
+
+  /**
+   * How far along the line a -> b (0..1) you can see before a wall taller than `y` gets in the way; 1 = clear.
+   * For lines a few metres long: the camera uses it to stay out of buildings.
+   */
+  clearAlong(ax: number, az: number, bx: number, bz: number, y: number): number {
+    let best = 1;
+    const dx = bx - ax, dz = bz - az;
+    let lastKey = -1;
+    for (let s = 0; s <= 2; s++) {
+      const key = gkey(Math.floor((ax + (dx * s) / 2) / GRID), Math.floor((az + (dz * s) / 2) / GRID));
+      if (key === lastKey) continue;
+      lastKey = key;
+      const list = this.grid.get(key);
+      if (!list) continue;
+      for (const id of list) {
+        const f = this.footprints[id];
+        if (Math.max(ax, bx) < f.minX || Math.min(ax, bx) > f.maxX || Math.max(az, bz) < f.minZ || Math.min(az, bz) > f.maxZ) continue;
+        if (this.topOf(id) < y) continue;
+        const r = f.ring, n = r.length / 2;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const ex = r[i * 2] - r[j * 2], ez = r[i * 2 + 1] - r[j * 2 + 1];
+          const den = dx * ez - dz * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((r[j * 2] - ax) * ez - (r[j * 2 + 1] - az) * ex) / den;
+          const u = ((r[j * 2] - ax) * dz - (r[j * 2 + 1] - az) * dx) / den;
+          if (t >= 0 && t < best && u >= 0 && u <= 1) best = t;
+        }
+      }
+    }
+    return best;
+  }
+
   // ------------------------------------------------------------ street furniture
   private placePoles() {
     const { roads, water } = this.land;

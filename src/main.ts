@@ -71,6 +71,7 @@ async function boot() {
   const effects = new VehicleEffects(car);
   scene.add(effects.group);
   const chase = new ChaseCamera(1);
+  chase.sight = (ax, az, bx, bz, y) => town.clearAlong(ax, az, bx, bz, y);
   const groundAt = (x: number, z: number) => land.groundAt(x, z);
 
   const input = new Input($('touch'));
@@ -249,6 +250,11 @@ async function boot() {
       // New ground is built a little at a time so a fast drive never stalls a frame.
       terrain.update(renderPos.x, renderPos.z, 3);
       roadMeshes.cull(renderPos.x, renderPos.z, fade.value.y);
+      // Water dissolves at the same distance as the roads: skip the chunks beyond it.
+      for (const m of water.group.children as THREE.Mesh[]) {
+        const bs = m.geometry.boundingSphere!;
+        m.visible = Math.hypot(bs.center.x - renderPos.x, bs.center.z - renderPos.z) < fade.value.y + bs.radius;
+      }
       effects.setViewport(renderer.domElement.height, chase.camera.fov);
       if (running) {
         hud.update(dt);

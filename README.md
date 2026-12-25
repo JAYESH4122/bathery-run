@@ -1,8 +1,10 @@
 # Bathery Run
 
 An open-world jeep game set on the real roads of Sulthan Bathery, Wayanad.
-Currently at **milestone 2: the land** (real terrain, draped roads, streams and
-ponds, paddy, groves and forest, a sky; no buildings yet).
+Currently at **milestone 3: the town** (a procedural building on every mapped
+footprint, shop signs with invented names, electric poles and wires, bus
+shelters, all streamed in tiles around the jeep), on top of milestone 2's real
+terrain, draped roads, streams and vegetation.
 
 ## Run it
 
@@ -32,6 +34,7 @@ into `public/world/`:
 ```bash
 npm run world:fetch            # roads: OpenStreetMap via Overpass -> data/raw/
 npm run world:fetch:terrain    # Copernicus GLO-30 elevation -> data/raw/dem.*
+npm run world:fetch:buildings  # Overture building footprints + bus stops -> data/raw/buildings.json
 npm run world:fetch:land       # water, land use, land cover (Overture) -> data/raw/land.json
 npm run world:build            # data/raw/ -> public/world/ (terrain, land, then roads)
 ```
@@ -47,6 +50,10 @@ committed, so `npm run world:build` works without fetching anything.
 - Terrain: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and
   Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 - Land cover: ESA WorldCover 10 m, CC BY 4.0 (via Overture Maps Foundation).
+- Building footprints: © OpenStreetMap contributors (ODbL 1.0) and Google Open
+  Buildings (CC BY 4.0), via Overture Maps Foundation. Outlines only: no names
+  are read from the data, and every shop in the game is invented.
+- Signboard font: Noto Sans Malayalam, SIL Open Font License 1.1.
 
 ## Layout
 

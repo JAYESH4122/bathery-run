@@ -12,6 +12,7 @@ const BLOCK = 1024;
 const SUBS = BLOCK / TILE;
 const FAR_PER_TILE = TILE / FAR_CELL;
 const SKIRT = 4;
+const WIRE_RANGE = 340;
 
 export interface TerrainOptions {
   /** Near tiles are kept within this distance of the player. */
@@ -326,7 +327,10 @@ export class Terrain {
       tile.town = place(new THREE.Mesh(grown.geometry, town.material));
       tile.town.castShadow = true;
       tile.town.receiveShadow = true;
-      if (grown.wires) tile.wires = place(new THREE.LineSegments(grown.wires, town.wires));
+      if (grown.wires) {
+        tile.wires = place(new THREE.LineSegments(grown.wires, town.wires));
+        tile.wires.visible = false;
+      }
       tile.townSolid = grown.solid;
       tile.townTriangles = grown.triangles;
       tile.buildings = grown.buildings;
@@ -440,7 +444,11 @@ export class Terrain {
     for (const tile of this.tiles.values()) {
       const d = Math.hypot(tile.tx * TILE + half - x, tile.tz * TILE + half - z);
       if (d > radius + TILE * 1.5) this.dropTile(tile);
-      else this.setSolid(tile, Math.abs(tile.tx - cx) <= 1 && Math.abs(tile.tz - cz) <= 1);
+      else {
+        this.setSolid(tile, Math.abs(tile.tx - cx) <= 1 && Math.abs(tile.tz - cz) <= 1);
+        // Wires are hairlines: past a few hundred metres they are not worth a draw call each.
+        if (tile.wires) tile.wires.visible = d < WIRE_RANGE;
+      }
     }
 
     // Queue what is missing, nearest first.

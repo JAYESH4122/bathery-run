@@ -116,7 +116,7 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
                   vec3 tint = mix(vec3(0.5, 0.53, 0.56), tHue(h1 * 9.0) * 0.5, step(0.14, h1) * 0.6);
                   inside = tint * (0.8 + 0.2 * mix(0.5, sin(fv * 52.0), detail));
                 } else {
-                  vec2 g = vec2(bu * 2.6 + h1 * 7.0, fv * 2.4);
+                  vec2 g = vec2(bu * 4.6 + h1 * 7.0, fv * 3.4);
                   float item = tHash(floor(g) + seed * 31.0);
                   vec2 gf = fract(g);
                   float shelf = step(0.12, gf.y) * step(0.1, gf.x) * step(0.35, item);

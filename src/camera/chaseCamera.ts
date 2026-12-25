@@ -49,6 +49,10 @@ export class ChaseCamera {
   private readonly look = new THREE.Vector3();
   private time = 0;
   private started = false;
+  /** 1 = full distance; less when a building is between the jeep and the camera. */
+  private pull = 1;
+  /** Set by the game: how far along a -> b is clear of walls taller than y (0..1). */
+  sight: ((ax: number, az: number, bx: number, bz: number, y: number) => number) | null = null;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, aspect, 0.4, 9000);
@@ -114,6 +118,17 @@ export class ChaseCamera {
         if (this.pos.y < floor) this.pos.y = floor;
       }
 
+      // Never look through a building: slide in along the line to the jeep, ease back out after.
+      let pull = 1;
+      if (this.sight) {
+        const t = this.sight(pos.x, pos.z, this.pos.x, this.pos.z, this.pos.y - 0.3);
+        if (t < 1) pull = Math.max(0.16, t - 0.1);
+      }
+      this.pull = !this.started || pull < this.pull ? pull : this.pull + (pull - this.pull) * (1 - Math.exp(-2.5 * dt));
+      const px = pos.x + (this.pos.x - pos.x) * this.pull, pz = pos.z + (this.pos.z - pos.z) * this.pull;
+      // Closer means higher, so the jeep stays in frame.
+      const py = this.pos.y + (1 - this.pull) * 1.2;
+
       const ahead = C.lookAhead + planar * 0.12;
       this.look.set(pos.x + sin * ahead, pos.y + 0.75, pos.z - cos * ahead);
 
@@ -126,9 +141,9 @@ export class ChaseCamera {
       const amp = C.shake * (speedN * speedN * 0.035 + rough * planar * 0.035 + Math.min(1, skid) * 0.02 * speedN);
       const t = this.time;
       cam.position.set(
-        this.pos.x + Math.sin(t * 47.3) * amp,
-        this.pos.y + Math.sin(t * 61.7 + 1.3) * amp,
-        this.pos.z + Math.sin(t * 53.1 + 2.1) * amp,
+        px + Math.sin(t * 47.3) * amp,
+        py + Math.sin(t * 61.7 + 1.3) * amp,
+        pz + Math.sin(t * 53.1 + 2.1) * amp,
       );
       cam.up.set(0, 1, 0);
       cam.lookAt(this.look);

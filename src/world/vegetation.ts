@@ -151,7 +151,7 @@ export function treeMaterial() {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, treeUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aBase;\nuniform vec3 uTreeCam; uniform vec2 uTreeFade; uniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aBase;\nuniform vec3 uTreeCam; uniform vec2 uTreeFade; uniform float uTime;\nvarying vec3 vLeaf;\nvarying float vUp;')
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
@@ -162,7 +162,39 @@ export function treeMaterial() {
         float sway = rel.y * rel.y * 0.0012 * aBase.w;
         rel.x += sin(uTime * 1.3 + treeBase.x * 0.21 + treeBase.z * 0.17) * sway;
         rel.z += cos(uTime * 1.1 + treeBase.x * 0.13 - treeBase.z * 0.19) * sway;
-        transformed = aBase.xyz + rel * treeScale;`,
+        transformed = aBase.xyz + rel * treeScale;
+        vLeaf = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vUp = rel.y;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        varying vec3 vLeaf; varying float vUp;
+        float lHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float lNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(lHash(i), lHash(i + vec3(1, 0, 0)), f.x), mix(lHash(i + vec3(0, 1, 0)), lHash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(lHash(i + vec3(0, 0, 1)), lHash(i + vec3(1, 0, 1)), f.x), mix(lHash(i + vec3(0, 1, 1)), lHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        {
+          float ld = length(vLeaf - cameraPosition);
+          // Clumps of leaves: big soft patches, and leaf-sized speckle close up.
+          float clump = lNoise(vLeaf * 0.55);
+          float leaf = lNoise(vLeaf * 3.4) * smoothstep(70.0, 8.0, ld);
+          // Only the green parts: trunks keep their bark.
+          float green = step(diffuseColor.r * 1.05, diffuseColor.g);
+          diffuseColor.rgb *= 1.0 + green * ((clump - 0.5) * 0.5 + (leaf - 0.5) * 0.4);
+          // Sunlit tips run yellower, shaded hollows bluer.
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.06, 0.72), green * smoothstep(0.5, 0.85, clump) * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.86, 0.95), green * smoothstep(0.5, 0.2, clump) * 0.5);
+          // Canopies are darker underneath and inside.
+          diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.5, 6.5, vUp));
+        }`,
       );
   };
   return material;

@@ -348,3 +348,18 @@ at any pace, and lost most of the payasam at 55 km/h.
   rate, loudest at idle and under load low down. The tone underneath was
   turned down to make room. Measured at -30 dBFS at idle to -22 flat out,
   against music at -27 to -23, so neither buries the other.
+
+## Graphics realism pass (plan 6)
+
+- **Asked for "like GTA"; answered with rendering, not assets.** The game has
+  no artist and a 10 MB first load, so the pass targets what code can do:
+  HDR with bloom and a colour grade, sky reflections, and vehicles with real
+  curvature. Authored, textured models are the next step and need the owner
+  to choose a model source with a clear licence.
+- **Only paint, glass and chrome reflect the sky.** A scene-wide environment
+  map turned the tarmac blue; reflections are assigned material by material.
+- **By day only true highlights bloom**; the threshold drops at night so
+  lamps and wet roads glow.
+- **The film pipeline is full-preset only.** Phones and `?low` draw straight
+  to the screen; `?post=0` switches it off anywhere.
+- **Landmarks move to the milestone after this one.**

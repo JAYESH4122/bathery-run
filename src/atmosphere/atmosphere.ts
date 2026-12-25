@@ -4,6 +4,12 @@ export type WeatherKind = 'clear' | 'mist' | 'rain';
 export type WeatherMode = 'auto' | WeatherKind;
 
 /** Uniforms shared by every material that reacts to the hour or the weather. */
+/**
+ * Materials that mirror the sky (paint, glass, chrome). The environment hands them a fresh
+ * reflection map as the light changes. Roads, walls and ground stay out: they are not mirrors.
+ */
+export const reflective: THREE.MeshStandardMaterial[] = [];
+
 export const atmo = {
   /** 0 by day, 1 in full night. */
   uNight: { value: 0 },

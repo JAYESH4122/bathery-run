@@ -1,4 +1,6 @@
+import { reflective } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vehicle } from './vehicle';
 
@@ -14,6 +16,8 @@ function mergeByMaterial(group: THREE.Group): THREE.Group {
     const mat = m.material as THREE.Material;
     let b = buckets.get(mat);
     if (!b) buckets.set(mat, (b = { geos: [], shadow: false }));
+    // Nothing on the jeep is textured, and mixed sources disagree about having uvs.
+    g.deleteAttribute('uv');
     b.geos.push(g.index ? g.toNonIndexed() : g);
     b.shadow ||= m.castShadow;
     m.geometry.dispose();
@@ -44,12 +48,18 @@ export class JeepModel {
 
   constructor(private readonly car: Vehicle) {
     const c = car.cfg;
-    const paint = new THREE.MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.55, metalness: 0.1 });
+    const paint = new THREE.MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.36, metalness: 0.3 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.8 });
     const canvas = new THREE.MeshStandardMaterial({ color: 0xd8c9a3, roughness: 0.95 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0x8d9094, roughness: 0.45, metalness: 0.6 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x9a9da1, roughness: 0.28, metalness: 0.85 });
     const seat = new THREE.MeshStandardMaterial({ color: 0x5a3b2a, roughness: 0.9 });
     const glass = new THREE.MeshStandardMaterial({ color: 0xbfe0ea, roughness: 0.1, transparent: true, opacity: 0.28 });
+    reflective.push(paint, steel, glass);
+    // After dark the body keeps a faint warm lift, as traffic does, so the jeep never vanishes.
+    paint.emissive.set(0x2f6b4f);
+    canvas.emissive.set(0xd8c9a3);
+    paint.emissiveIntensity = canvas.emissiveIntensity = 0;
+    this.glowMats = [paint, canvas];
     const lamp = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.6 });
     this.lampMat = lamp;
     this.beam.position.set(0, 0.95, -1.7);
@@ -60,7 +70,10 @@ export class JeepModel {
 
     const body = new THREE.Group();
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, parent: THREE.Object3D = body) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      // Pressed steel has soft edges: round every panel thick enough to show it.
+      const thin = Math.min(w, h, d);
+      const geo = thin >= 0.045 ? new RoundedBoxGeometry(w, h, d, 2, Math.min(0.035, thin * 0.32)) : new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, y, z);
       mesh.castShadow = true;
       parent.add(mesh);
@@ -181,10 +194,13 @@ export class JeepModel {
   }
 
   /** Copy physics state onto the model. `pos`/`quat` are the interpolated body transform. */
+  private glowMats: THREE.MeshStandardMaterial[] = [];
+
   update(pos: THREE.Vector3, quat: THREE.Quaternion, braking: boolean, lamps = 0) {
     this.beam.intensity = lamps * 130;
     this.beam.visible = lamps > 0.01;
     this.lampMat.emissiveIntensity = 0.6 + lamps * 3;
+    for (const m of this.glowMats) m.emissiveIntensity = lamps * 0.1;
     const car = this.car;
     const c = car.cfg;
     this.root.position.copy(pos);

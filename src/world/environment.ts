@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Atmosphere } from '../atmosphere/atmosphere';
+import { reflective, type Atmosphere } from '../atmosphere/atmosphere';
 
 /** Hazy blue-green: distant Wayanad hills fade toward this. */
 export const HORIZON = new THREE.Color(0xc4d6d6);
@@ -9,6 +9,8 @@ export interface Environment {
   sun: THREE.DirectionalLight;
   /** Keep the shadow frustum and the sky centred on the player, and move the clouds. */
   follow(target: THREE.Vector3, time: number, air: Atmosphere): void;
+  /** Capture the sky as it is now for reflections. Costs a few milliseconds: call it rarely. */
+  reflect(renderer: THREE.WebGLRenderer): void;
 }
 
 /**
@@ -138,9 +140,24 @@ export function buildEnvironment(scene: THREE.Scene, fog: { near: number; far: n
   };
   aim(sunDir);
 
+  // The same sky, alone in its own scene, for capturing reflections.
+  const mirrorScene = new THREE.Scene();
+  const mirrorSky = new THREE.Mesh(sky.geometry, sky.material);
+  mirrorScene.add(mirrorSky);
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let mirror: THREE.WebGLRenderTarget | null = null;
+
   return {
     sun,
+    reflect(renderer) {
+      pmrem ??= new THREE.PMREMGenerator(renderer);
+      const next = pmrem.fromScene(mirrorScene, 0.02, 1, 10000);
+      for (const m of reflective) m.envMap = next.texture;
+      mirror?.dispose();
+      mirror = next;
+    },
     follow(target, time, air) {
+      for (const m of reflective) m.envMapIntensity = 0.3 + 0.7 * air.day;
       sky.position.set(target.x, target.y * 0.5, target.z);
       const u = skyUniforms;
       u.uTime.value = time;

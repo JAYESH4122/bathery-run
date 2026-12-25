@@ -22,6 +22,7 @@ import { JEEP, setWetness } from './vehicle/config';
 import { VehicleEffects } from './vehicle/effects';
 import { JeepModel } from './vehicle/jeepModel';
 import { Vehicle } from './vehicle/vehicle';
+import { Post } from './render/post';
 import { buildEnvironment } from './world/environment';
 import { buildFootpaths } from './world/footpaths';
 import { Land } from './world/land';
@@ -51,6 +52,8 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  // Counted per frame, not per pass, so the numbers stay honest with the film pipeline on.
+  renderer.info.autoReset = false;
 
   // Two detail levels. Phones (or ?low) see less far and grow fewer trees; ?high forces the full view.
   const low = params.has('low') || (coarse && !params.has('high'));
@@ -215,9 +218,18 @@ async function boot() {
     input.device = 'touch';
   }
 
+  // The film pipeline: full preset only, and `?post=0` turns it off.
+  let post: Post | null = null;
+  let lastSkyKey = -1, lastReflect = -1e9;
+  function draw() {
+    if (post) post.render(clock, air.night, air.wet);
+    else renderer.render(scene, chase.camera);
+  }
+
   function resize() {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
+    post?.setSize(w, h, pixelRatio);
     chase.camera.aspect = w / h;
     chase.camera.updateProjectionMatrix();
   }
@@ -467,7 +479,15 @@ async function boot() {
         music.update({ night: air.night, rain: air.rain, urgency: mission.carrying ? (mission.timeLeft < 60 ? 2 : 1) : 0 });
       }
     }
-    renderer.render(scene, chase.camera);
+    // Reflections follow the sky: refreshed when the light has changed enough to notice.
+    const skyKey = Math.round(air.hour * 6) + Math.round(air.cover * 8) * 1000 + Math.round(air.rain * 4) * 100000;
+    if (skyKey !== lastSkyKey && now - lastReflect > 1500) {
+      lastSkyKey = skyKey;
+      lastReflect = now;
+      env.reflect(renderer);
+    }
+    renderer.info.reset();
+    draw();
 
     perf.frame(frameMs, physicsMs);
     perf.update(dt);
@@ -483,14 +503,23 @@ async function boot() {
         pixelRatio = Math.max(0.6, pixelRatio - 0.2);
         renderer.setPixelRatio(pixelRatio);
         resize();
+        // Resizing clears the canvas: redraw now or the screen blinks blank for a frame.
+        draw();
         slowWindows = 0;
       } else if (fastWindows >= 6 && pixelRatio < maxRatio) {
         pixelRatio = Math.min(maxRatio, pixelRatio + 0.1);
         renderer.setPixelRatio(pixelRatio);
         resize();
+        // Resizing clears the canvas: redraw now or the screen blinks blank for a frame.
+        draw();
         fastWindows = 0;
       }
     }
+  }
+
+  if (!low && params.get('post') !== '0') {
+    post = new Post(renderer, scene, chase.camera);
+    resize();
   }
 
   // ---- Screens ----
@@ -547,7 +576,7 @@ async function boot() {
     // The world is frozen while paused: nudge one frame through so the change can be seen.
     air.update(0);
     env.follow(renderPos, clock, air);
-    renderer.render(scene, chase.camera);
+    draw();
     showSettings();
   };
   $('setTime').addEventListener('click', () => {

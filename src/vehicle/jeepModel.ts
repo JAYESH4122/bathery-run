@@ -38,6 +38,9 @@ export class JeepModel {
   private readonly steerPivots: THREE.Group[] = [];
   private readonly brakeMat: THREE.MeshStandardMaterial;
   private readonly reverseMat: THREE.MeshStandardMaterial;
+  private readonly lampMat: THREE.MeshStandardMaterial;
+  /** The one real light in the game: the jeep's headlamps. */
+  readonly beam = new THREE.SpotLight(0xfff0cc, 0, 120, 0.62, 0.8, 1);
 
   constructor(private readonly car: Vehicle) {
     const c = car.cfg;
@@ -48,6 +51,10 @@ export class JeepModel {
     const seat = new THREE.MeshStandardMaterial({ color: 0x5a3b2a, roughness: 0.9 });
     const glass = new THREE.MeshStandardMaterial({ color: 0xbfe0ea, roughness: 0.1, transparent: true, opacity: 0.28 });
     const lamp = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.6 });
+    this.lampMat = lamp;
+    this.beam.position.set(0, 0.95, -1.7);
+    this.beam.target.position.set(0, -0.1, -30);
+    this.root.add(this.beam, this.beam.target);
     this.brakeMat = new THREE.MeshStandardMaterial({ color: 0x7a1010, emissive: 0xff1a1a, emissiveIntensity: 0.15 });
     this.reverseMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, emissive: 0xffffff, emissiveIntensity: 0 });
 
@@ -174,7 +181,10 @@ export class JeepModel {
   }
 
   /** Copy physics state onto the model. `pos`/`quat` are the interpolated body transform. */
-  update(pos: THREE.Vector3, quat: THREE.Quaternion, braking: boolean) {
+  update(pos: THREE.Vector3, quat: THREE.Quaternion, braking: boolean, lamps = 0) {
+    this.beam.intensity = lamps * 130;
+    this.beam.visible = lamps > 0.01;
+    this.lampMat.emissiveIntensity = 0.6 + lamps * 3;
     const car = this.car;
     const c = car.cfg;
     this.root.position.copy(pos);
@@ -185,7 +195,7 @@ export class JeepModel {
       pivot.rotation.y = w.front ? -car.steerAngle : 0;
       this.wheels[i].rotation.x = -w.spin;
     });
-    this.brakeMat.emissiveIntensity = braking ? 2.2 : 0.15;
+    this.brakeMat.emissiveIntensity = braking ? 2.2 : 0.15 + lamps * 0.7;
     this.reverseMat.emissiveIntensity = car.gear < 0 ? 1.5 : 0;
   }
 }

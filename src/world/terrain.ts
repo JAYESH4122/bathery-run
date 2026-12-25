@@ -1,3 +1,4 @@
+import { atmo } from '../atmosphere/atmosphere';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { TERRAIN_CELL, type Land } from './land';
@@ -56,6 +57,7 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTreeFade = treeUniforms.uTreeFade;
+    shader.uniforms.uWet = atmo.uWet;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPaddy;\nvarying vec3 vWorld;\nvarying float vPaddy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;\nvPaddy = aPaddy;');
@@ -66,6 +68,7 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         varying vec3 vWorld;
         varying float vPaddy;
         uniform vec2 uTreeFade;
+        uniform float uWet;
         float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float gNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -95,7 +98,9 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
           crop *= 1.0 + sin(f.y * 19.0 * 9.0) * 0.07 * smoothstep(70.0, 10.0, gd);
           vec3 field = mix(crop, vec3(0.42, 0.33, 0.2), bund * smoothstep(900.0, 250.0, gd));
           diffuseColor.rgb = mix(diffuseColor.rgb, field * (1.0 + grain * 0.15), smoothstep(0.1, 0.6, vPaddy));
-        }`,
+        }
+        // Rain darkens earth and deepens the greens.
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.78, 0.72), uWet);`,
       );
   };
   return mat;

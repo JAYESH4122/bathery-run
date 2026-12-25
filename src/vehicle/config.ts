@@ -168,3 +168,12 @@ export interface GroundSample {
   /** Height of the driving surface above the physics ground here (a road sits a little proud of its verge). */
   lift: number;
 }
+
+const DRY = { asphalt: SURFACES.asphalt.grip, dirt: SURFACES.dirt.grip, ground: SURFACES.ground.grip };
+
+/** Rain on the roads, 0 dry to 1 soaked: asphalt loses a tenth of its grip, earth turns to mud. */
+export function setWetness(wet: number) {
+  SURFACES.asphalt.grip = DRY.asphalt * (1 - 0.1 * wet);
+  SURFACES.dirt.grip = DRY.dirt * (1 - 0.16 * wet);
+  SURFACES.ground.grip = DRY.ground * (1 - 0.14 * wet);
+}

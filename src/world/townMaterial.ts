@@ -1,3 +1,4 @@
+import { atmo } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
 import fontUrl from '@fontsource/noto-sans-malayalam/files/noto-sans-malayalam-malayalam-700-normal.woff2?url';
 import { SIGN_COLS, SIGN_ROWS, signList } from './signNames';
@@ -61,6 +62,7 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSigns = { value: signs };
+    shader.uniforms.uLamp = atmo.uLamp;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aWall;\nattribute vec2 aStyle;\nvarying vec4 vWall;\nvarying vec2 vStyle;\nvarying vec3 vTownPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvStyle = aStyle;\nvTownPos = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -72,6 +74,8 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
         varying vec2 vStyle;
         varying vec3 vTownPos;
         uniform sampler2D uSigns;
+        uniform float uLamp;
+        vec3 tGlow;
         const float STOREY = ${STOREY.toFixed(2)};
         float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tNoise(vec2 p) {
@@ -96,6 +100,7 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
           float detail = smoothstep(520.0, 220.0, dist);
           vec3 paint = diffuseColor.rgb;
           vec3 col = paint;
+          tGlow = vec3(0.0);
           if (style < 4.5) {
             float u = vWall.x, v = vWall.y, len = vWall.z, top = vWall.w;
             vec3 glass = mix(vec3(0.05, 0.065, 0.08), vec3(0.2, 0.27, 0.33), smoothstep(0.0, STOREY, mod(v, STOREY)) * 0.5);
@@ -125,6 +130,8 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
                   inside += vec3(0.07, 0.06, 0.05) * smoothstep(0.9, 0.0, fv);
                 }
                 col = mix(col, inside, open);
+                // After dark an open shop is the brightest thing on the street: tube light on stock.
+                if (h1 >= 0.28 && tHash(vec2(bi + seed * 5.0, 2.0)) > 0.22) tGlow = (inside * 2.0 + vec3(0.1, 0.1, 0.085)) * vec3(1.0, 0.97, 0.88) * open * uLamp;
                 // Painted pillars between shops.
                 col = mix(col, paint * 0.82, (1.0 - open) * step(fv, 2.55) * 0.5);
               } else {
@@ -143,6 +150,13 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
                 if (!door && h1 > 0.8) fill = mix(fill, tHue(h1 * 3.0) * 0.25, 0.6);
                 col = mix(col, woodwork, frame);
                 col = mix(col, fill, pane);
+                // Some rooms have a light on: warm bulbs mostly, the odd cold tube.
+                float room = tHash(vec2(bi * 3.0 + seed * 71.0, fl * 5.0 + seed * 29.0));
+                if (!door && room > (hall ? 0.75 : 0.58)) {
+                  vec3 bulb = room > 0.9 ? vec3(0.75, 0.9, 1.0) : mix(vec3(1.0, 0.62, 0.25), vec3(1.0, 0.8, 0.5), fract(room * 17.0));
+                  float bars = 0.75 + 0.25 * step(0.08, abs(fract(bu / (wh.x * 2.0) * 3.0 + 0.5) - 0.5));
+                  tGlow = bulb * pane * bars * (0.55 + 0.45 * fract(room * 31.0)) * uLamp * mix(0.8, 1.0, detail);
+                }
                 // Sunshade slab above each opening, and its shadow.
                 float shade = tBox(vec2(bu, fv), vec2(0.0, wc.y + wh.y + 0.2), vec2(wh.x + 0.3, 0.07), aa) * has;
                 col = mix(col, paint * 0.6, shade);
@@ -177,10 +191,13 @@ export function townMaterial(signs: THREE.Texture | null): THREE.MeshLambertMate
           } else if (style < 7.5) {
             col = texture2D(uSigns, vWall.xy).rgb;
             col *= 0.92 + 0.08 * tNoise(vWall.xy * 90.0);
+            // Most shop boards are lit from the front at night.
+            if (tHash(vec2(seed * 43.0, 9.0)) > 0.3) tGlow = col * 0.75 * uLamp;
           }
           diffuseColor.rgb = col;
         }`,
-      );
+      )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += tGlow;');
   };
   return mat;
 }

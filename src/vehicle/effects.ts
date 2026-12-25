@@ -22,6 +22,8 @@ export class VehicleEffects {
   private readonly pGeo = new THREE.BufferGeometry();
   private pHead = 0;
   private spawnDebt = 0;
+  /** 0..1, set from the weather: wet roads throw spray instead of smoke. */
+  wet = 0;
 
   constructor(private readonly car: Vehicle) {
     const idx: number[] = [];
@@ -150,15 +152,16 @@ export class VehicleEffects {
         if (!w.contact) continue;
         const wading = w.surface.kind === 'water';
         const offroad = w.surface.kind !== 'asphalt' && !wading;
-        const dust = offroad ? Math.min(1, car.speed / 18) * 0.5 + w.skid * 0.5 : wading ? Math.min(1, car.speed / 6) : 0;
-        const smoke = offroad ? 0 : Math.max(0, w.skid - 0.35);
+        const spray = !offroad && !wading ? this.wet * Math.min(1, car.speed / 16) * 0.7 : 0;
+        const dust = offroad ? (Math.min(1, car.speed / 18) * 0.5 + w.skid * 0.5) * (1 - 0.8 * this.wet) : wading ? Math.min(1, car.speed / 6) : spray;
+        const smoke = offroad ? 0 : Math.max(0, w.skid - 0.35) * (1 - this.wet);
         const chance = Math.max(dust, smoke) * (w.front ? 0.35 : 0.8);
         if (Math.random() > chance) continue;
         const p = this.pHead;
         this.pHead = (this.pHead + 1) % MAX_PARTICLES;
         this.pPos.set([w.cx + (Math.random() - 0.5) * 0.3, w.cy + 0.15, w.cz + (Math.random() - 0.5) * 0.3], p * 3);
         const v = car.body.linvel();
-        this.pVel.set([v.x * 0.12 + (Math.random() - 0.5) * 1.2, (wading ? 2.2 : 0.7) + Math.random() * 0.9, v.z * 0.12 + (Math.random() - 0.5) * 1.2], p * 3);
+        this.pVel.set([v.x * 0.12 + (Math.random() - 0.5) * 1.2, (wading ? 2.2 : spray > 0 ? 1.3 : 0.7) + Math.random() * 0.9, v.z * 0.12 + (Math.random() - 0.5) * 1.2], p * 3);
         this.pLife[p] = 0;
         this.pData[p * 2 + 1] = offroad ? 1 : 0;
       }

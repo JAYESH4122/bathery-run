@@ -1,3 +1,4 @@
+import { atmo } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
 import type { Land } from './land';
 import type { RoadNetwork, RoadSeg } from './roads';
@@ -300,6 +301,8 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
   const patch = (mat: THREE.MeshLambertMaterial, grain: number) => {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uFade = fade;
+      shader.uniforms.uWet = atmo.uWet;
+      shader.uniforms.uSky = atmo.uSky;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -307,7 +310,8 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
         .replace(
           '#include <common>',
           /* glsl */ `#include <common>
-          varying vec3 vWorld; uniform vec2 uFade;
+          varying vec3 vWorld; uniform vec2 uFade; uniform float uWet; uniform vec3 uSky;
+          vec3 rSheen;
           float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float rNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -322,8 +326,16 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
           if (rd > mix(uFade.x, uFade.y, rDither)) discard;
           // Patched, weathered asphalt: coarse blotches plus fine grit up close.
           float rg = (rNoise(vWorld.xz * 0.35) - 0.5) * 0.16 + (rNoise(vWorld.xz * 7.0) - 0.5) * 0.14 * smoothstep(60.0, 6.0, rd);
-          diffuseColor.rgb *= 1.0 + rg * ${grain.toFixed(2)};`,
-        );
+          diffuseColor.rgb *= 1.0 + rg * ${grain.toFixed(2)};
+          // Wet: darker, and at a low angle it mirrors the sky. Puddles gather in the dips and patches.
+          float puddle = smoothstep(0.5, 0.68, rNoise(vWorld.xz * 0.16 + 3.0)) * smoothstep(0.55, 1.0, uWet);
+          diffuseColor.rgb *= 1.0 - uWet * (0.34 + 0.2 * puddle);
+          vec3 rView = normalize(cameraPosition - vWorld);
+          float fres = pow(1.0 - clamp(rView.y, 0.0, 1.0), 4.0);
+          float ripple = 0.85 + 0.15 * rNoise(vWorld.xz * 9.0);
+          rSheen = uSky * uWet * (fres * (0.4 + 0.5 * puddle) + puddle * 0.06) * ripple;`,
+        )
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rSheen;');
     };
     return mat;
   };

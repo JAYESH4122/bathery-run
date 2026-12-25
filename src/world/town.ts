@@ -308,6 +308,13 @@ export class Town {
       }
     });
   }
+  /** Every third pole carries a street lamp. */
+  lampPosts(): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    for (let i = 0; i < this.poles.length / 5; i += 3) out.push({ x: this.poles[i * 5], z: this.poles[i * 5 + 1] });
+    return out;
+  }
+
   get poleCount() {
     return this.poles.length / 5;
   }

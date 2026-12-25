@@ -1,5 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { Atmosphere, type WeatherKind } from './atmosphere/atmosphere';
+import { Rain } from './atmosphere/rain';
+import { buildStreetLamps, setLightView, VehicleLights } from './atmosphere/lights';
 import { EngineAudio } from './audio/engineAudio';
 import { ChaseCamera } from './camera/chaseCamera';
 import { Perf } from './core/perf';
@@ -11,7 +14,7 @@ import { Traffic } from './traffic/traffic';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { MissionUi } from './ui/missionUi';
-import { JEEP } from './vehicle/config';
+import { JEEP, setWetness } from './vehicle/config';
 import { VehicleEffects } from './vehicle/effects';
 import { JeepModel } from './vehicle/jeepModel';
 import { Vehicle } from './vehicle/vehicle';
@@ -64,6 +67,23 @@ async function boot() {
   // ---- Scene ----
   const scene = new THREE.Scene();
   const env = buildEnvironment(scene, view.fog, view.shadowReach, view.shadowMap);
+  // A misty early morning that clears as you set off, unless the address bar says otherwise.
+  const air = new Atmosphere(params.has('time') ? Number(params.get('time')) || 0 : 7.6);
+  const askedWeather = params.get('weather') as WeatherKind | null;
+  if (askedWeather && ['clear', 'mist', 'rain'].includes(askedWeather)) {
+    air.mode = askedWeather;
+    air.setWeather(askedWeather, true);
+  } else {
+    air.setWeather('mist', true);
+    air.setWeather('clear');
+  }
+  if (params.has('time')) air.dayMinutes = 0;
+  const nextTime = () => {
+    // Step to the next of a few good hours.
+    const stops = [6.2, 9, 13, 17.6, 18.7, 21, 2];
+    air.hour = stops.find((h) => h > air.hour + 0.2) ?? stops[0];
+    return air.clock;
+  };
   const terrain = new Terrain(land, RAPIER, world, { ...view, town: { source: town, material: townMaterial(signs), wires: wireMaterial() } });
   scene.add(terrain.group);
   // Roads and water are drawn on the fine terrain only, and dissolve before it runs out.
@@ -98,6 +118,13 @@ async function boot() {
   const urban = (x: number, z: number) => land.zoneAt(x, z) === 3 || Math.hypot(x, z) < 500;
   const footpaths = buildFootpaths(land, urban, (x, z) => town.inside(x, z, 0.1), fade);
   scene.add(footpaths.group);
+  const rain = new Rain(low ? 1600 : 4200);
+  scene.add(rain.mesh);
+  const rainLight = new THREE.Color();
+  const lamps = buildStreetLamps(land, town.lampPosts());
+  const carLights = new VehicleLights(land, view.traffic + 2);
+  scene.add(lamps, carLights.group);
+  const lit: { x: number; y: number; z: number; heading: number; length: number; width: number }[] = [];
   const people = new Pedestrians(land, graph, { count: view.people, blocked: (x, z) => town.inside(x, z, 0.35), busy: urban });
   scene.add(people.mesh);
   // People waiting at the bus shelters, and the two who are waiting for you.
@@ -256,6 +283,8 @@ async function boot() {
     }
     if (a === 'camera') hud.toast(`Camera: ${chase.nextMode()}`, 1.2);
     if (a === 'mute') hud.toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1.2);
+    if (a === 'time') hud.toast(`Time: ${nextTime()}`, 1.4);
+    if (a === 'weather') hud.toast(`Weather: ${air.cycleMode() === 'auto' ? 'as it comes' : air.mode}`, 1.4);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) setPaused(true);
@@ -316,7 +345,9 @@ async function boot() {
     renderQuat.slerpQuaternions(prevQuat, curQuat, alpha);
 
     const braking = car.gear > 0 ? input.state.brake > 0.05 : input.state.throttle > 0.05;
-    jeep.update(renderPos, renderQuat, braking || input.state.handbrake);
+    // Lamps come on at dusk and in heavy rain.
+    const lampsOn = Math.min(1, Math.max(air.lamps, air.rain > 0.4 ? 0.6 : 0));
+    jeep.update(renderPos, renderQuat, braking || input.state.handbrake, lampsOn);
     if (!paused) {
       effects.update(running ? dt : 0);
       if (running) {
@@ -334,7 +365,15 @@ async function boot() {
         chase.camera.up.set(0, 1, 0);
         chase.camera.lookAt(debug.cam[3], debug.cam[4], debug.cam[5]);
       }
-      env.follow(renderPos, clock);
+      air.update(running ? dt : 0);
+      setWetness(air.wet);
+      effects.wet = air.wet;
+      {
+        const v = car.body.linvel();
+        rainLight.setRGB(0.75, 0.8, 0.86).multiplyScalar(0.3 + 0.7 * air.day + air.flash);
+        rain.update(clock, chase.camera.position, air.rain, rainLight, v.x, v.z);
+      }
+      env.follow(renderPos, clock, air);
       water.material.uniforms.uTime.value = clock;
       treeUniforms.uTime.value = clock;
       treeUniforms.uTreeCam.value.copy(chase.camera.position);
@@ -347,6 +386,14 @@ async function boot() {
         m.visible = Math.hypot(bs.center.x - renderPos.x, bs.center.z - renderPos.z) < fade.value.y + bs.radius;
       }
       effects.setViewport(renderer.domElement.height, chase.camera.fov);
+      setLightView(renderer.domElement.height, chase.camera.fov, Math.max(air.mist, air.rain * 0.5));
+      lamps.visible = air.lamps > 0.01;
+      lit.length = 0;
+      for (const v of traffic.vehicles) {
+        const k = traffic.kinds[v.kind];
+        lit.push({ x: v.x, y: v.y, z: v.z, heading: v.heading, length: k.length, width: k.width });
+      }
+      carLights.update(lit, lampsOn);
       markers.update(dt);
       if (running && !ending) {
         traffic.update(dt, renderPos.x, renderPos.z, car.speed);
@@ -451,7 +498,7 @@ async function boot() {
 
   // Hook for automated checks and replays.
   (window as unknown as Record<string, unknown>).__bathery = {
-    car, input, perf, roads, land, terrain, town, mission, graph, traffic, people, renderer, scene, start, chase, setDown, debug,
+    car, input, perf, roads, land, terrain, town, mission, graph, traffic, people, renderer, scene, start, chase, setDown, debug, air,
     info: () => ({
       ...perf.stats(), roadTriangles: roadMeshes.triangles, waterTriangles: water.triangles, segs: roads.segs.length,
       tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs, footpathMetres: Math.round(footpaths.metres), footpathTriangles: footpaths.triangles, townTriangles: terrain.townTriangles, buildings: terrain.buildings,

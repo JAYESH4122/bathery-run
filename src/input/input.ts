@@ -1,7 +1,7 @@
 import type { DriveInput } from '../vehicle/vehicle';
 import { PEDAL_RAMP } from './ramp';
 
-export type Action = 'reset' | 'camera' | 'mute' | 'perf' | 'pause';
+export type Action = 'reset' | 'camera' | 'mute' | 'perf' | 'pause' | 'time' | 'weather';
 
 /**
  * Keyboard, gamepad and touch merged into one DriveInput.
@@ -162,6 +162,8 @@ const KEY_ACTIONS: Record<string, Action> = {
   KeyR: 'reset',
   KeyC: 'camera',
   KeyM: 'mute',
+  KeyT: 'time',
+  KeyY: 'weather',
   F3: 'perf',
   Escape: 'pause',
   KeyP: 'pause',

@@ -15,6 +15,10 @@ export class Hud {
   private readonly gear = $('gear');
   private readonly rpm = $('rpm');
   private readonly road = $('road');
+  private readonly alt = $('alt');
+  private lastAlt = -1;
+  /** Real elevation of game height 0, metres above sea level. */
+  datum = 0;
   private readonly drift = $('drift');
   private readonly toastEl = $('toast');
   private readonly hint = $('hint');
@@ -57,6 +61,8 @@ export class Hud {
       const hit = this.roads.nearest(p.x, p.z, 14);
       const name = hit?.seg.name ?? '';
       if (name !== this.lastRoad) this.road.textContent = this.lastRoad = name;
+      const alt = Math.round(p.y + this.datum);
+      if (alt !== this.lastAlt) this.alt.textContent = `${(this.lastAlt = alt)} m`;
     }
 
     // Drift counter: distance covered properly sideways.

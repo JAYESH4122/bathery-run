@@ -152,11 +152,19 @@ export interface SurfaceInfo {
   drag: number;
   /** Bump height in metres. */
   bump: number;
-  kind: 'asphalt' | 'dirt' | 'ground';
+  kind: 'asphalt' | 'dirt' | 'ground' | 'water';
 }
 
 export const SURFACES: Record<SurfaceInfo['kind'], SurfaceInfo> = {
   asphalt: { grip: 1.0, drag: 1, bump: 0, kind: 'asphalt' },
   dirt: { grip: 0.8, drag: 2.2, bump: 0.02, kind: 'dirt' },
   ground: { grip: 0.68, drag: 3.5, bump: 0.035, kind: 'ground' },
+  water: { grip: 0.6, drag: 7, bump: 0.02, kind: 'water' },
 };
+
+/** What the tyres need to know about the ground under one wheel. */
+export interface GroundSample {
+  surface: SurfaceInfo;
+  /** Height of the driving surface above the physics ground here (a road sits a little proud of its verge). */
+  lift: number;
+}

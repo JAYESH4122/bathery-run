@@ -1,4 +1,5 @@
 import { SURFACES, type SurfaceInfo } from '../vehicle/config';
+import { smoother } from './heightmap';
 import { ROAD_CLASSES, type RoadClass } from './roadClasses';
 
 export interface RoadSeg {
@@ -10,7 +11,29 @@ export interface RoadSeg {
   b: number;
   /** x0, z0, x1, z1, ... in metres. */
   pts: Float32Array;
+  /** Road surface height at each point, metres. */
+  ys: Float32Array;
   halfWidth: number;
+}
+
+/** Flat verge kept at road height on each side of the carriageway, metres. */
+export const ROAD_SHOULDER = 3;
+/** Width of the embankment that blends the road bench back into the hillside. */
+export const ROAD_BLEND = 14;
+/**
+ * The ground beside a road sits this far below the road surface, so the terrain
+ * mesh can never show through the asphalt. Wheels on the road get it back as lift.
+ */
+export const ROAD_DIP = 0.12;
+
+/** Result of asking "how does the road network shape the ground here?". */
+export interface Carve {
+  /** 0 on a road bench, 1 where roads have no influence. */
+  t: number;
+  /** Road height to blend toward (only meaningful when t < 1). */
+  y: number;
+  /** Signed distance to the nearest carriageway edge; negative on the road. */
+  edge: number;
 }
 
 export interface RoadHit {
@@ -28,15 +51,18 @@ interface RoadFile {
   version: number;
   attribution: string;
   scale: number;
+  yScale?: number;
   bounds: [number, number, number, number];
   classes: string[];
   names: string[];
   junctions: number[];
   junctionDegree: number[];
-  segs: [number, number, number, number, number, number[]][];
+  segs: [number, number, number, number, number, number[], number[]?][];
 }
 
 const CELL = 40;
+const CARVE_CELL = 32;
+const CARVE_REACH = ROAD_SHOULDER + ROAD_BLEND;
 
 /** The drivable road graph plus a spatial index for "what am I driving on?". */
 export class RoadNetwork {
@@ -47,6 +73,8 @@ export class RoadNetwork {
   readonly attribution: string;
   /** cell key -> flat [segIndex, pointIndex, ...] of the pieces touching that cell. */
   private readonly grid = new Map<number, number[]>();
+  /** Same idea with a wider reach, for shaping terrain. Pieces of one segment are contiguous. */
+  private readonly carveGrid = new Map<number, number[]>();
 
   constructor(file: RoadFile) {
     const s = file.scale;
@@ -56,7 +84,7 @@ export class RoadNetwork {
     this.junctions = Float32Array.from(file.junctions, (v) => v * s);
     this.junctionDegree = file.junctionDegree;
     const byId = new Map(ROAD_CLASSES.map((c) => [c.id, c]));
-    for (const [c, n, o, a, b, p] of file.segs) {
+    for (const [c, n, o, a, b, p, y] of file.segs) {
       const cls = byId.get(file.classes[c]);
       if (!cls) continue;
       this.segs.push({
@@ -66,6 +94,7 @@ export class RoadNetwork {
         a,
         b,
         pts: Float32Array.from(p, (v) => v * s),
+        ys: y ? Float32Array.from(y, (v) => v * (file.yScale ?? 1)) : new Float32Array(p.length / 2),
         halfWidth: cls.width / 2,
       });
     }
@@ -84,8 +113,88 @@ export class RoadNetwork {
             list.push(si, i);
           }
         }
+        const cp = seg.halfWidth + CARVE_REACH;
+        const cx1 = Math.floor((Math.max(seg.pts[i], seg.pts[i + 2]) + cp) / CARVE_CELL);
+        const cz1 = Math.floor((Math.max(seg.pts[i + 1], seg.pts[i + 3]) + cp) / CARVE_CELL);
+        for (let cx = Math.floor((Math.min(seg.pts[i], seg.pts[i + 2]) - cp) / CARVE_CELL); cx <= cx1; cx++) {
+          for (let cz = Math.floor((Math.min(seg.pts[i + 1], seg.pts[i + 3]) - cp) / CARVE_CELL); cz <= cz1; cz++) {
+            const k = key(cx, cz);
+            let list = this.carveGrid.get(k);
+            if (!list) this.carveGrid.set(k, (list = []));
+            list.push(si, i);
+          }
+        }
       }
     });
+  }
+
+  /**
+   * How roads shape the ground at (x, z): each nearby road contributes the height of its
+   * closest point, mixed by inverse square distance. The mix is deliberately soft: where a steep
+   * side road meets a main road it flattens into a landing instead of forming a ledge.
+   */
+  carve(x: number, z: number, out: Carve): Carve {
+    out.t = 1;
+    out.y = 0;
+    out.edge = 1e9;
+    const list = this.carveGrid.get(key(Math.floor(x / CARVE_CELL), Math.floor(z / CARVE_CELL)));
+    if (!list) return out;
+    let wSum = 0, ySum = 0;
+    let cur = -1, bestD2 = Infinity, bestY = 0, bestOver = 0;
+    for (let n = 0; n <= list.length; n += 2) {
+      const si = n < list.length ? list[n] : -1;
+      if (si !== cur) {
+        if (cur >= 0) {
+          const edge = Math.sqrt(bestD2) - this.segs[cur].halfWidth;
+          if (edge < out.edge) out.edge = edge;
+          const e = edge - ROAD_SHOULDER;
+          if (e < ROAD_BLEND) {
+            const tt = smoother(e / ROAD_BLEND);
+            if (tt < out.t) out.t = tt;
+            // Past the end of a road its say fades out, so the next road along takes over cleanly.
+            const a = (1 - tt) * (1 - 0.98 * smoother(bestOver / 4));
+            const w = (a * a) / (bestD2 + 4);
+            wSum += w;
+            ySum += w * bestY;
+          }
+        }
+        cur = si;
+        bestD2 = Infinity;
+        if (si < 0) break;
+      }
+      const seg = this.segs[si];
+      const i = list[n + 1];
+      const p = seg.pts;
+      const ax = p[i], az = p[i + 1];
+      const dx = p[i + 2] - ax, dz = p[i + 3] - az;
+      const len2 = dx * dx + dz * dz || 1e-9;
+      const raw = ((x - ax) * dx + (z - az) * dz) / len2;
+      const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+      const ex = x - ax - dx * t, ez = z - az - dz * t;
+      const d2 = ex * ex + ez * ez;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        const k = i >> 1;
+        bestY = seg.ys[k] + (seg.ys[k + 1] - seg.ys[k]) * t;
+        bestOver = raw < 0 && i === 0 ? -raw * Math.sqrt(len2) : raw > 1 && i === p.length - 4 ? (raw - 1) * Math.sqrt(len2) : 0;
+      }
+    }
+    if (wSum > 0) out.y = ySum / wSum;
+    else out.t = 1;
+    return out;
+  }
+
+  /** Signed distance to the nearest carriageway edge within about a metre of a road; large otherwise. */
+  edgeAt(x: number, z: number): number {
+    const list = this.grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    let best = 1e9;
+    if (!list) return best;
+    for (let n = 0; n < list.length; n += 2) {
+      const seg = this.segs[list[n]];
+      const e = Math.sqrt(this.pieceDist2(seg, list[n + 1], x, z, this.tmp)) - seg.halfWidth;
+      if (e < best) best = e;
+    }
+    return best;
   }
 
   static async load(url: string): Promise<RoadNetwork> {

@@ -120,3 +120,5 @@ body.touch .dash { bottom: auto; top: max(64px, calc(env(safe-area-inset-top) + 
 body.touch .speed { font-size: 48px; }
 body.touch .hint { display: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.alt { margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.alt:not(:empty)::before { content: '▲ '; font-size: 9px; opacity: 0.8; }

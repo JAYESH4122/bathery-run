@@ -13,7 +13,7 @@ export class VehicleEffects {
   private readonly skidAlpha = new Float32Array(MAX_QUADS * 4);
   private readonly skidGeo = new THREE.BufferGeometry();
   private skidHead = 0;
-  private readonly last: ({ lx: number; lz: number; rx: number; rz: number; a: number } | null)[] = [null, null, null, null];
+  private readonly last: ({ lx: number; lz: number; rx: number; rz: number; y: number; a: number } | null)[] = [null, null, null, null];
 
   private readonly pPos = new Float32Array(MAX_PARTICLES * 3);
   private readonly pVel = new Float32Array(MAX_PARTICLES * 3);
@@ -32,7 +32,9 @@ export class VehicleEffects {
     const skidMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      depthTest: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -8,
       vertexShader: /* glsl */ `
         attribute float alpha; varying float vA;
         void main() { vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -100,14 +102,13 @@ export class VehicleEffects {
         const v = car.body.linvel();
         const sp = Math.hypot(v.x, v.z) || 1;
         const nx = (v.z / sp) * 0.11, nz = (-v.x / sp) * 0.11;
-        const cur = { lx: w.cx + nx, lz: w.cz + nz, rx: w.cx - nx, rz: w.cz - nz, a: Math.min(0.55, w.skid * 0.5) };
+        const cur = { lx: w.cx + nx, lz: w.cz + nz, rx: w.cx - nx, rz: w.cz - nz, y: w.cy + 0.03, a: Math.min(0.55, w.skid * 0.5) };
         const prev = this.last[i];
         if (!prev) {
           this.last[i] = cur;
         } else if (Math.hypot(cur.lx - prev.lx, cur.lz - prev.lz) > 0.35) {
           const o = this.skidHead * 12;
-          const y = 0.0;
-          this.skidPos.set([prev.lx, y, prev.lz, cur.lx, y, cur.lz, cur.rx, y, cur.rz, prev.rx, y, prev.rz], o);
+          this.skidPos.set([prev.lx, prev.y, prev.lz, cur.lx, cur.y, cur.lz, cur.rx, cur.y, cur.rz, prev.rx, prev.y, prev.rz], o);
           this.skidAlpha.set([prev.a, cur.a, cur.a, prev.a], this.skidHead * 4);
           this.skidHead = (this.skidHead + 1) % MAX_QUADS;
           this.last[i] = cur;
@@ -127,16 +128,17 @@ export class VehicleEffects {
       this.spawnDebt -= step;
       for (const w of car.wheels) {
         if (!w.contact) continue;
-        const offroad = w.surface.kind !== 'asphalt';
-        const dust = offroad ? Math.min(1, car.speed / 18) * 0.5 + w.skid * 0.5 : 0;
+        const wading = w.surface.kind === 'water';
+        const offroad = w.surface.kind !== 'asphalt' && !wading;
+        const dust = offroad ? Math.min(1, car.speed / 18) * 0.5 + w.skid * 0.5 : wading ? Math.min(1, car.speed / 6) : 0;
         const smoke = offroad ? 0 : Math.max(0, w.skid - 0.35);
         const chance = Math.max(dust, smoke) * (w.front ? 0.35 : 0.8);
         if (Math.random() > chance) continue;
         const p = this.pHead;
         this.pHead = (this.pHead + 1) % MAX_PARTICLES;
-        this.pPos.set([w.cx + (Math.random() - 0.5) * 0.3, 0.15, w.cz + (Math.random() - 0.5) * 0.3], p * 3);
+        this.pPos.set([w.cx + (Math.random() - 0.5) * 0.3, w.cy + 0.15, w.cz + (Math.random() - 0.5) * 0.3], p * 3);
         const v = car.body.linvel();
-        this.pVel.set([v.x * 0.12 + (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.9, v.z * 0.12 + (Math.random() - 0.5) * 1.2], p * 3);
+        this.pVel.set([v.x * 0.12 + (Math.random() - 0.5) * 1.2, (wading ? 2.2 : 0.7) + Math.random() * 0.9, v.z * 0.12 + (Math.random() - 0.5) * 1.2], p * 3);
         this.pLife[p] = 0;
         this.pData[p * 2 + 1] = offroad ? 1 : 0;
       }

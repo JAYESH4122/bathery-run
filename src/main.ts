@@ -10,8 +10,11 @@ import { VehicleEffects } from './vehicle/effects';
 import { JeepModel } from './vehicle/jeepModel';
 import { Vehicle } from './vehicle/vehicle';
 import { buildEnvironment } from './world/environment';
+import { Land } from './world/land';
 import { buildRoadMeshes } from './world/roadMesh';
 import { RoadNetwork } from './world/roads';
+import { Terrain } from './world/terrain';
+import { treeUniforms } from './world/vegetation';
 
 const PHYSICS_DT = 1 / 120;
 const MAX_STEPS = 8;
@@ -31,28 +34,44 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
-  const [, roads] = await Promise.all([RAPIER.init(), RoadNetwork.load('./world/roads.json')]);
+  // Two detail levels. Phones (or ?low) see less far and grow fewer trees; ?high forces the full view.
+  const low = params.has('low') || (coarse && !params.has('high'));
+  const view = low
+    ? { radius: 448, treeRadius: 230, treeDensity: 0.55, fog: { near: 140, far: 1500 }, shadowReach: 10, shadowMap: 1024 }
+    : { radius: 896, treeRadius: 380, treeDensity: 1, fog: { near: 300, far: 2800 }, shadowReach: 48, shadowMap: 2048 };
 
-  // ---- Physics world: one flat plane this milestone ----
+  const [, roads] = await Promise.all([RAPIER.init(), RoadNetwork.load('./world/roads.json')]);
+  const land = await Land.load('./world/', roads);
+
+  // ---- Physics world: the ground arrives tile by tile from the terrain ----
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = PHYSICS_DT;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(8000, 1, 8000).setTranslation(0, -1, 0).setFriction(0.6));
   const car = new Vehicle(RAPIER, world, JEEP);
-  car.setSurfaceQuery(roads.surfaceAt);
+  car.setGroundQuery(land.ground);
 
   // ---- Scene ----
   const scene = new THREE.Scene();
-  const env = buildEnvironment(scene, roads.bounds, true);
-  const roadMeshes = buildRoadMeshes(roads);
+  const env = buildEnvironment(scene, view.fog, view.shadowReach, view.shadowMap);
+  const terrain = new Terrain(land, RAPIER, world, view);
+  scene.add(terrain.group);
+  // Roads and water are drawn on the fine terrain only, and dissolve before it runs out.
+  const fade = { value: new THREE.Vector2(view.radius - 200, view.radius - 100) };
+  treeUniforms.uTreeFade.value.set(view.treeRadius - 70, view.treeRadius);
+  const roadMeshes = buildRoadMeshes(roads, land, fade);
   scene.add(roadMeshes.group);
+  const carveProbe = { t: 1, y: 0, edge: 1e9 };
+  const water = land.water.buildMeshes(384, (x, z) => roads.carve(x, z, carveProbe).t < 0.6, fade);
+  scene.add(water.group);
   const jeep = new JeepModel(car);
   scene.add(jeep.root);
   const effects = new VehicleEffects(car);
   scene.add(effects.group);
   const chase = new ChaseCamera(1);
+  const groundAt = (x: number, z: number) => land.groundAt(x, z);
 
   const input = new Input($('touch'));
   const hud = new Hud(car, roads, input);
+  hud.datum = land.datum;
   const audio = new EngineAudio();
   const perf = new Perf($('perf'), renderer);
   if (coarse) {
@@ -69,19 +88,35 @@ async function boot() {
   resize();
 
   // ---- Spawning ----
+  const basis = new THREE.Matrix4(), poseQuat = new THREE.Quaternion();
+  const vx = new THREE.Vector3(), vy = new THREE.Vector3(), vz = new THREE.Vector3();
+  /** Set the jeep down at (x, z) facing `heading`, tilted to match the ground there. */
+  function setDown(x: number, z: number, heading: number) {
+    terrain.ensure(x, z);
+    const h = (px: number, pz: number) => land.heightAt(px, pz);
+    const y = h(x, z);
+    // Ground normal from a jeep-sized cross of height samples.
+    vy.set(h(x - 1.2, z) - h(x + 1.2, z), 2.4, h(x, z - 1.2) - h(x, z + 1.2)).normalize();
+    // Jeep axes: -z forward, x right, y up.
+    vz.set(-Math.sin(heading), 0, Math.cos(heading));
+    vx.crossVectors(vy, vz).normalize();
+    vz.crossVectors(vx, vy);
+    poseQuat.setFromRotationMatrix(basis.makeBasis(vx, vy, vz));
+    const rest = car.restHeight() + 0.04;
+    car.placePose(x + vy.x * rest, y + vy.y * rest, z + vy.z * rest, poseQuat);
+    snapRender();
+  }
   function placeOnRoad(x: number, z: number, minRank: number, keepHeading?: number) {
     const hit = roads.nearest(x, z, 1e6, minRank) ?? roads.nearest(x, z, 1e6);
     if (!hit) {
-      car.place(x, 0, z, keepHeading ?? 0);
+      setDown(x, z, keepHeading ?? 0);
       return;
     }
     let heading = Math.atan2(hit.dx, -hit.dz);
     // Face the way the jeep was already pointing, and keep left.
     if (keepHeading !== undefined && Math.cos(heading - keepHeading) < 0) heading += Math.PI;
     const side = Math.min(hit.seg.halfWidth * 0.45, 2);
-    const lx = -Math.cos(heading) * side, lz = -Math.sin(heading) * side;
-    car.place(hit.x + lx, 0, hit.z + lz, heading);
-    snapRender();
+    setDown(hit.x - Math.cos(heading) * side, hit.z - Math.sin(heading) * side, heading);
   }
   const prevPos = new THREE.Vector3(), curPos = new THREE.Vector3(), renderPos = new THREE.Vector3();
   const prevQuat = new THREE.Quaternion(), curQuat = new THREE.Quaternion(), renderQuat = new THREE.Quaternion();
@@ -105,6 +140,9 @@ async function boot() {
   let accumulator = 0;
   let last = performance.now();
   let slowWindows = 0, fastWindows = 0, windowTimer = 0;
+  let swimming = 0, clock = 0;
+  /** Fixed camera for automated screenshots: [x, y, z, lookX, lookY, lookZ]. */
+  const debug: { cam: number[] | null } = { cam: null };
 
   function setPaused(p: boolean) {
     if (!running) return;
@@ -162,7 +200,13 @@ async function boot() {
       // Housekeeping: upside down, or off the edge of the map.
       const b = roads.bounds;
       const out = Math.max(b.minX - curPos.x, curPos.x - b.maxX, b.minZ - curPos.z, curPos.z - b.maxZ);
-      if (car.flippedFor > 1.5 || curPos.y < -5) {
+      // Deep water: a jeep is not a boat.
+      swimming = land.waterDepthAt(curPos.x, curPos.z) > 0.75 && car.speed < 4 ? swimming + dt : 0;
+      if (swimming > 1.6) {
+        swimming = 0;
+        placeOnRoad(curPos.x, curPos.z, 0, car.heading);
+        hud.toast("Jeeps don't swim");
+      } else if (car.flippedFor > 1.5 || curPos.y < land.groundAt(curPos.x, curPos.z) - 6) {
         placeOnRoad(curPos.x, curPos.z, 0, car.heading);
         hud.toast('Back on your wheels');
       } else if (out > 220) {
@@ -180,14 +224,27 @@ async function boot() {
     if (!paused) {
       effects.update(running ? dt : 0);
       if (running) {
-        chase.update(dt, car, renderPos, renderQuat);
+        chase.update(dt, car, renderPos, renderQuat, groundAt);
       } else {
         // Start screen: slow orbit around the parked jeep.
         const a = now * 0.00012 + 0.6;
-        chase.camera.position.set(renderPos.x + Math.sin(a) * 7.5, renderPos.y + 1.6, renderPos.z + Math.cos(a) * 7.5);
+        const ox = renderPos.x + Math.sin(a) * 7.5, oz = renderPos.z + Math.cos(a) * 7.5;
+        chase.camera.position.set(ox, Math.max(renderPos.y + 1.6, land.groundAt(ox, oz) + 1.2), oz);
         chase.camera.lookAt(renderPos.x, renderPos.y + 0.2, renderPos.z);
       }
-      env.follow(renderPos);
+      clock += dt;
+      if (debug.cam) {
+        chase.camera.position.set(debug.cam[0], debug.cam[1], debug.cam[2]);
+        chase.camera.up.set(0, 1, 0);
+        chase.camera.lookAt(debug.cam[3], debug.cam[4], debug.cam[5]);
+      }
+      env.follow(renderPos, clock);
+      water.material.uniforms.uTime.value = clock;
+      treeUniforms.uTime.value = clock;
+      treeUniforms.uTreeCam.value.copy(chase.camera.position);
+      // New ground is built a little at a time so a fast drive never stalls a frame.
+      terrain.update(renderPos.x, renderPos.z, 3);
+      roadMeshes.cull(renderPos.x, renderPos.z, fade.value.y);
       effects.setViewport(renderer.domElement.height, chase.camera.fov);
       if (running) {
         hud.update(dt);
@@ -222,6 +279,9 @@ async function boot() {
 
   // ---- Screens ----
   const startBtn = $<HTMLButtonElement>('startBtn');
+  // Lay out all the land around the start before the first frame, a slice at a time.
+  startBtn.textContent = 'Laying out the land…';
+  while (terrain.update(curPos.x, curPos.z, 14) > 0) await new Promise((r) => setTimeout(r, 0));
   startBtn.disabled = false;
   startBtn.textContent = 'Start driving';
   startBtn.focus();
@@ -256,8 +316,11 @@ async function boot() {
 
   // Hook for automated checks and replays.
   (window as unknown as Record<string, unknown>).__bathery = {
-    car, input, perf, roads, renderer, scene, start,
-    info: () => ({ ...perf.stats(), roadTriangles: roadMeshes.triangles, segs: roads.segs.length }),
+    car, input, perf, roads, land, terrain, renderer, scene, start, chase, setDown, debug,
+    info: () => ({
+      ...perf.stats(), roadTriangles: roadMeshes.triangles, waterTriangles: water.triangles, segs: roads.segs.length,
+      tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs,
+    }),
   };
   if (params.has('autostart')) start();
   requestAnimationFrame(frame);

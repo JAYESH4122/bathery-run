@@ -51,7 +51,7 @@ export class ChaseCamera {
   private started = false;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(CAMERA.fov, aspect, 0.3, 5000);
+    this.camera = new THREE.PerspectiveCamera(CAMERA.fov, aspect, 0.4, 9000);
   }
 
   nextMode() {
@@ -63,7 +63,8 @@ export class ChaseCamera {
     this.started = false;
   }
 
-  update(dt: number, car: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion) {
+  /** `ground` returns terrain height, so the camera never dips under a hillside behind the jeep. */
+  update(dt: number, car: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion, ground?: (x: number, z: number) => number) {
     const C = CAMERA;
     const m = MODES[this.mode];
     this.time += dt;
@@ -108,6 +109,10 @@ export class ChaseCamera {
       this.pos.z += (tz - this.pos.z) * k;
       // Softer vertically, so suspension movement shows on the jeep, not the horizon.
       this.pos.y += (ty - this.pos.y) * (1 - Math.exp(-4 * dt));
+      if (ground) {
+        const floor = ground(this.pos.x, this.pos.z) + 1.1;
+        if (this.pos.y < floor) this.pos.y = floor;
+      }
 
       const ahead = C.lookAhead + planar * 0.12;
       this.look.set(pos.x + sin * ahead, pos.y + 0.75, pos.z - cos * ahead);

@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { SURFACES, type SurfaceInfo, type VehicleConfig } from './config';
+import { SURFACES, type GroundSample, type SurfaceInfo, type VehicleConfig } from './config';
 
 type Rapier = typeof RAPIER;
 
@@ -27,6 +27,10 @@ export interface WheelState {
   cx: number;
   cy: number;
   cz: number;
+  /** Ground normal at the contact point. */
+  nx: number;
+  ny: number;
+  nz: number;
   /** Lateral slip angle, rad. */
   slipAngle: number;
   /** 0..1+, how far past the grip limit this tyre is. Drives skid marks, smoke and sound. */
@@ -42,6 +46,7 @@ export interface WheelState {
 }
 
 export type SurfaceQuery = (x: number, z: number) => SurfaceInfo;
+export type GroundQuery = (x: number, z: number, out: GroundSample) => void;
 
 const G = 9.81;
 const DEG = Math.PI / 180;
@@ -113,7 +118,11 @@ export class Vehicle {
   ux = 0; uy = 1; uz = 0;
 
   private readonly ray: RAPIER.Ray;
-  private surfaceAt: SurfaceQuery = () => SURFACES.asphalt;
+  private groundAt: GroundQuery = (_x, _z, out) => {
+    out.surface = SURFACES.asphalt;
+    out.lift = 0;
+  };
+  private readonly sample: GroundSample = { surface: SURFACES.asphalt, lift: 0 };
 
   constructor(
     rapier: Rapier,
@@ -145,6 +154,7 @@ export class Vehicle {
       compression: 0,
       load: 0,
       cx: 0, cy: 0, cz: 0,
+      nx: 0, ny: 1, nz: 0,
       slipAngle: 0,
       skid: 0,
       spin: 0,
@@ -159,8 +169,17 @@ export class Vehicle {
     this.ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   }
 
+  /** Same surface everywhere, or one that only depends on position. */
   setSurfaceQuery(q: SurfaceQuery) {
-    this.surfaceAt = q;
+    this.groundAt = (x, z, out) => {
+      out.surface = q(x, z);
+      out.lift = 0;
+    };
+  }
+
+  /** Full ground query: surface type plus how far the driving surface stands above the collider. */
+  setGroundQuery(q: GroundQuery) {
+    this.groundAt = q;
   }
 
   /** Re-apply mass properties after the config changed (tuning panel). */
@@ -200,6 +219,19 @@ export class Vehicle {
     this.body.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.resetState();
+  }
+
+  /** Put the jeep down with a full orientation, e.g. matched to the slope it lands on. */
+  placePose(x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }) {
+    this.body.setTranslation({ x, y, z }, true);
+    this.body.setRotation(q, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.resetState();
+  }
+
+  private resetState() {
     this.steerAngle = this.driverSteer = this.casterSteer = 0;
     this.gear = 1;
     this.rpm = this.cfg.idleRpm;
@@ -290,17 +322,21 @@ export class Vehicle {
       const mz = p.z + rz * w.lx + uz * c.mountY + fz * -w.lz;
       this.ray.origin.x = mx; this.ray.origin.y = my; this.ray.origin.z = mz;
       this.ray.dir.x = -ux; this.ray.dir.y = -uy; this.ray.dir.z = -uz;
-      const hit = uy > 0.05 ? this.world.castRay(this.ray, rayLen + 0.5, true, undefined, undefined, undefined, body) : null;
+      const hit = uy > 0.05 ? this.world.castRayAndGetNormal(this.ray, rayLen + 0.5, true, undefined, undefined, undefined, body) : null;
       const prev = w.compression;
       w.contact = false;
       w.load = 0;
       if (hit) {
         const gx = mx - ux * hit.timeOfImpact;
         const gz = mz - uz * hit.timeOfImpact;
-        const surf = this.surfaceAt(gx, gz);
+        this.groundAt(gx, gz, this.sample);
+        const surf = this.sample.surface;
         w.surface = surf;
         const bump = surf.bump > 0 ? surf.bump * (Math.sin(gx * 1.9) * Math.sin(gz * 1.4) + 0.6 * Math.sin(gx * 0.7 + gz * 1.1)) : 0;
-        const toi = hit.timeOfImpact - bump;
+        // A road stands a little proud of the ground collider; lift is vertical, the ray may not be.
+        const toi = hit.timeOfImpact - bump - this.sample.lift * uy;
+        w.nx = hit.normal.x; w.ny = hit.normal.y; w.nz = hit.normal.z;
+        if (w.ny < 0) { w.nx = -w.nx; w.ny = -w.ny; w.nz = -w.nz; }
         if (toi < rayLen) {
           w.contact = true;
           contacts++;
@@ -383,6 +419,9 @@ export class Vehicle {
       return Math.max(0, h) * relief;
     };
 
+    // Hill hold: with no pedal pressed and almost no speed, the jeep stays where it is.
+    const hold = throttle < 0.05 && brake < 0.05 ? 1 - clamp((this.speed - 0.25) / 0.9, 0, 1) : 0;
+
     for (const w of this.wheels) {
       const wr = c.wheelRadius;
       if (!w.contact) {
@@ -406,23 +445,26 @@ export class Vehicle {
       };
       add();
 
-      // Wheel heading on the ground plane (flat ground: world up).
-      let wfx = fx, wfz = fz, wsx = rx, wsz = rz;
+      // Wheel heading, projected onto the ground under this tyre.
+      const { nx, ny, nz } = w;
+      let wfx = fx, wfy = fy, wfz = fz;
       if (w.front) {
-        wfx = fx * cs + rx * sn; wfz = fz * cs + rz * sn;
-        wsx = rx * cs - fx * sn; wsz = rz * cs - fz * sn;
+        wfx = fx * cs + rx * sn; wfy = fy * cs + ry * sn; wfz = fz * cs + rz * sn;
       }
-      const fl = Math.hypot(wfx, wfz) || 1;
-      wfx /= fl; wfz /= fl;
-      const sl = Math.hypot(wsx, wsz) || 1;
-      wsx /= sl; wsz /= sl;
+      const along = wfx * nx + wfy * ny + wfz * nz;
+      wfx -= nx * along; wfy -= ny * along; wfz -= nz * along;
+      const fl = Math.hypot(wfx, wfy, wfz) || 1;
+      wfx /= fl; wfy /= fl; wfz /= fl;
+      // Sideways = forward x normal (points to the jeep's right).
+      const wsx = wfy * nz - wfz * ny, wsy = wfz * nx - wfx * nz, wsz = wfx * ny - wfy * nx;
 
       // Contact patch velocity.
       const lx = w.cx - com.x, ly = w.cy - com.y, lz = w.cz - com.z;
       const pvx = v.x + av.y * lz - av.z * ly;
+      const pvy = v.y + av.z * lx - av.x * lz;
       const pvz = v.z + av.x * ly - av.y * lx;
-      const vLong = pvx * wfx + pvz * wfz;
-      const vLat = pvx * wsx + pvz * wsz;
+      const vLong = pvx * wfx + pvy * wfy + pvz * wfz;
+      const vLat = pvx * wsx + pvy * wsy + pvz * wsz;
 
       const gripAxle = w.front ? c.gripFront : c.gripRear;
       const loadFactor = clamp(1 - c.loadSensitivity * (w.load / staticLoad - 1), 0.6, 1.15);
@@ -480,18 +522,26 @@ export class Vehicle {
         const flare = spinning ? Math.sign(demand) * clamp((Math.abs(demand) / fMax - 1) * 14, 0, 22) : 0;
         w.spinVel += (rollVel + flare - w.spinVel) * Math.min(1, dt * (spinning ? 8 : 40));
       }
+      if (hold > 0) {
+        // Parked: cancel gravity along the slope and any creep, like a held brake.
+        const g4 = (c.mass * G) / 4;
+        const hLong = clamp(g4 * wfy - (vLong * cancelMass) / dt, -fMax, fMax);
+        const hLat = clamp(g4 * wsy - (vLat * cancelMass) / dt, -fMax, fMax);
+        fLong += (hLong - fLong) * hold;
+        fLat += (hLat - fLat) * hold;
+      }
       w.spin += w.spinVel * dt;
       w.fLong = fLong;
       w.fLat = fLat;
 
       // Longitudinal force, applied part-way up to soften squat and dive.
       const hLong = comHeightRelief(w, c.pitchRelief);
-      ax = wfx * fLong; ay = 0; az = wfz * fLong;
+      ax = wfx * fLong; ay = wfy * fLong; az = wfz * fLong;
       px = w.cx + ux * hLong; py = w.cy + uy * hLong; pz = w.cz + uz * hLong;
       add();
       // Lateral force, applied part-way up to soften roll.
       const hLat = comHeightRelief(w, c.rollRelief);
-      ax = wsx * fLat; ay = 0; az = wsz * fLat;
+      ax = wsx * fLat; ay = wsy * fLat; az = wsz * fLat;
       px = w.cx + ux * hLat; py = w.cy + uy * hLat; pz = w.cz + uz * hLat;
       add();
     }

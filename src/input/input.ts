@@ -1,4 +1,5 @@
 import type { DriveInput } from '../vehicle/vehicle';
+import { PEDAL_RAMP } from './ramp';
 
 export type Action = 'reset' | 'camera' | 'mute' | 'perf' | 'pause';
 
@@ -14,6 +15,9 @@ export class Input {
   override: DriveInput | null = null;
 
   private readonly keys = new Set<string>();
+  private keyThrottle = 0;
+  private keyBrake = 0;
+  private lastUpdate = performance.now();
   private readonly listeners: ((a: Action) => void)[] = [];
   private padButtons: boolean[] = [];
   private readonly touch = { steer: 0, throttle: 0, brake: 0, handbrake: false };
@@ -51,8 +55,14 @@ export class Input {
       Object.assign(this.state, this.override);
       return;
     }
-    let throttle = this.down('KeyW', 'ArrowUp') ? 1 : 0;
-    let brake = this.down('KeyS', 'ArrowDown') ? 1 : 0;
+    // Keys ramp the pedals rather than switching them.
+    const now = performance.now(), dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
+    this.lastUpdate = now;
+    const ramp = (value: number, held: boolean, rise: number) => Math.max(0, Math.min(1, value + (held ? dt / rise : -dt / PEDAL_RAMP.release)));
+    this.keyThrottle = ramp(this.keyThrottle, this.down('KeyW', 'ArrowUp'), PEDAL_RAMP.throttle);
+    this.keyBrake = ramp(this.keyBrake, this.down('KeyS', 'ArrowDown'), PEDAL_RAMP.brake);
+    let throttle = this.keyThrottle;
+    let brake = this.keyBrake;
     let steer = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0);
     let handbrake = this.down('Space');
 

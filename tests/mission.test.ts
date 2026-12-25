@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PayasamRun, PLACES, RULES, type Line, type MissionHost, type Result } from '../src/mission/payasamRun';
+import { PEDAL_RAMP } from '../src/input/ramp';
+import { Cargo, PayasamRun, PLACES, RULES, type Line, type MissionHost, type Result } from '../src/mission/payasamRun';
 import { RoadGraph, type Route } from '../src/world/routing';
 import { DT, makeWorld } from './world';
 
@@ -33,7 +34,7 @@ describe('routing', () => {
 });
 
 /** Plays the mission with a scripted driver who follows the guide line. */
-function play(cruiseKmh: number, opts: { rough?: boolean; maxSeconds?: number } = {}) {
+export function play(cruiseKmh: number, opts: { rough?: boolean; keys?: boolean; maxSeconds?: number } = {}) {
   const log: string[] = [];
   let route: Route | null = null, result: Result | null = null, treeDown = false;
   const host: MissionHost = {
@@ -51,6 +52,8 @@ function play(cruiseKmh: number, opts: { rough?: boolean; maxSeconds?: number } 
   mission.start();
   const car = w.car;
   let t = 0, minUp = 1, sawTree = false, pickedAt = -1;
+  let lastLevel = 100, lastInput = 'coasting', keyT = 0, keyB = 0;
+  const split: Record<string, number> = { braking: 0, turning: 0, accelerating: 0, coasting: 0 };
   const goalOf = () => (mission.phase === 'toPickup' || mission.phase === 'loading' ? PLACES.pickup : PLACES.hall);
   for (; t < (opts.maxSeconds ?? 900) && mission.active; t += DT) {
     const p = car.body.translation(), v = car.body.linvel();
@@ -84,7 +87,20 @@ function play(cruiseKmh: number, opts: { rough?: boolean; maxSeconds?: number } 
     // Brake to a stop at the marker.
     if (toGoal < 60) limit = Math.min(limit, Math.max(0, (toGoal - 4) * 0.9));
     const stopping = toGoal < RULES.stopRadius - 3;
-    w.step(DT, {
+    {
+      const lvl = mission.cargo.level, d = lastLevel - lvl;
+      lastLevel = lvl;
+      if (mission.carrying && d > 0 && d < 50) split[lastInput] += d;
+      lastInput = stopping || kmh > limit + 9 ? 'braking' : Math.abs(err) > 0.05 && kmh > 20 ? 'turning' : kmh < limit - 2 ? 'accelerating' : 'coasting';
+    }
+    if (opts.keys) {
+      // A keyboard: every control is on or off. Steering is tapped, the pedals are stabbed.
+      // The game ramps keyboard pedals (see Input), so model that too.
+      const wantT = !stopping && kmh < limit - 2 ? 1 : 0, wantB = stopping || kmh > limit + 9 ? 1 : 0;
+      keyT += Math.max(-DT / PEDAL_RAMP.release, Math.min(DT / PEDAL_RAMP.throttle, wantT - keyT));
+      keyB += Math.max(-DT / PEDAL_RAMP.release, Math.min(DT / PEDAL_RAMP.brake, wantB - keyB));
+      w.step(DT, { steer: Math.abs(err) > 0.05 ? Math.sign(err) : 0, throttle: keyT, brake: keyB });
+    } else w.step(DT, {
       steer: Math.max(-1, Math.min(1, err * (opts.rough ? 4 : 2))),
       // The careful driver feeds the throttle in; the rough one stamps on it.
       throttle: stopping ? 0 : opts.rough ? (kmh < limit ? 1 : 0) : Math.max(0, Math.min(0.6, (limit - kmh) * 0.08)),
@@ -93,8 +109,7 @@ function play(cruiseKmh: number, opts: { rough?: boolean; maxSeconds?: number } 
     minUp = Math.min(minUp, car.uy);
     if (process.env.SPILL_LOG && mission.cargo.slosh > 1 && Math.floor(t * 4) !== Math.floor((t - DT) * 4)) console.log(`   t ${t.toFixed(1)} kmh ${kmh.toFixed(0)} limit ${limit.toFixed(0)} err ${err.toFixed(2)} bend ${bend.toFixed(2)} slosh ${mission.cargo.slosh.toFixed(2)} goal ${toGoal.toFixed(0)}`);
   }
-  const c = mission.cargo;
-  console.log(`  peak ${c.peak.toFixed(2)} g, lost to slosh ${c.lostToSlosh.toFixed(1)}, to bumps ${c.lostToBumps.toFixed(1)}`);
+  if (process.env.SWEEP) console.log('   lost while', JSON.stringify(Object.fromEntries(Object.entries(split).map(([k, v]) => [k, +v.toFixed(1)]))));
   mission.clear();
   return { result: result as Result | null, log, t, minUp, sawTree, pickedAt, twisted: log.includes('Kunjappan') };
 }
@@ -116,6 +131,20 @@ describe('The Payasam Run', () => {
     expect(r.stars).toBe(3);
   }, 120_000);
 
+  it('can be won on a keyboard, where every control is on or off', () => {
+    const r = play(45, { keys: true }).result!;
+    console.log(`keyboard: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s of ${RULES.timeLimit}`);
+    expect(r.ending).toBe('great');
+    expect(r.seconds).toBeLessThan(RULES.timeLimit - 20);
+  }, 120_000);
+
+  it('costs a keyboard driver who hurries', () => {
+    const r = play(55, { keys: true }).result!;
+    console.log(`keyboard, hurrying: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
+    expect(r.cargo).toBeLessThan(75);
+    expect(r.ending).not.toBe('great');
+  }, 120_000);
+
   it('spills when thrashed', () => {
     const run = play(80, { rough: true });
     const r = run.result!;
@@ -131,4 +160,23 @@ describe('The Payasam Run', () => {
     expect(['late', 'enough']).toContain(r.ending);
     expect(r.stars).toBeLessThan(3);
   }, 240_000);
+});
+
+// Calibration aid, not a pass/fail test: SWEEP=1 npx vitest run tests/mission.test.ts -t sweep
+describe.runIf(!!process.env.SWEEP)('sweep', () => {
+  it('keyboard driver at several paces', () => {
+    for (const [rim, rate] of (process.env.SWEEP ?? '').split(';').map((p) => p.split(',').map(Number))) {
+      if (rim) Cargo.rim = rim;
+      if (rate) Cargo.rate = rate;
+      console.log(`rim ${Cargo.rim} rate ${Cargo.rate}`);
+      for (const kmh of [35, 45, 55, 65]) {
+        const r = play(kmh, { keys: true }).result!;
+        console.log(`keys ${kmh}: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
+      }
+      for (const kmh of [40, 55, 65]) {
+        const r = play(kmh).result!;
+        console.log(`smooth ${kmh}: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
+      }
+    }
+  }, 600_000);
 });

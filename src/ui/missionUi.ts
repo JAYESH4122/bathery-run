@@ -91,7 +91,7 @@ export class MissionUi {
     const screen = $('end');
     screen.hidden = false;
     const again = $<HTMLButtonElement>('endAgain'), roam = $<HTMLButtonElement>('endRoam');
-    again.textContent = r.stars === 3 ? 'Do it again' : 'Try again';
+    again.textContent = r.stars === 3 ? 'Run it again from the shop' : 'Try again from the shop';
     const close = (fn: () => void) => () => {
       screen.hidden = true;
       fn();

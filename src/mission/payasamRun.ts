@@ -21,7 +21,7 @@ export const PLACES = {
 
 export const RULES = {
   /** Seconds from loading up to the lunch being served. */
-  timeLimit: 450,
+  timeLimit: 510,
   /** Past this many seconds late there is no lunch left to save. */
   tooLate: 90,
   /** Stop this close to a marker, this slowly, to load or unload. */
@@ -79,7 +79,9 @@ export class Cargo {
   lostToSlosh = 0;
   lostToBumps = 0;
   /** Slosh below this (in g) stays in the pot. */
-  static readonly rim = 0.66;
+  static rim = 0.7;
+  /** Percent lost per second, per g-squared over the rim. */
+  static rate = 60;
 
   reset() {
     this.level = 100;
@@ -113,7 +115,8 @@ export class Cargo {
     this.sx += this.svx * dt;
     this.sz += this.svz * dt;
     const over = Math.hypot(this.sx, this.sz) - Cargo.rim;
-    const slop = over > 0 ? over * 20 * dt : 0;
+    // Quadratic: a lap over the rim costs little, a wave costs a lot.
+    const slop = over > 0 ? over * over * Cargo.rate * dt : 0;
     // Bumps and landings throw some straight up and out.
     const jolt = Math.abs(ay) > 1.1 ? (Math.abs(ay) - 1.1) * 9 * dt : 0;
     this.lostToSlosh += slop;
@@ -163,8 +166,18 @@ export class PayasamRun {
     return this.phase === 'deliver' || this.phase === 'unloading';
   }
 
-  start() {
+  /** Where the jeep stops to load, for restarting from the shop. */
+  get pickupPoint() {
+    return this.pickup;
+  }
+
+  /** Take the job. `fromShop`: skip the drive to the shop and start loaded (a retry). */
+  start(fromShop = false) {
     this.clear();
+    if (fromShop) {
+      this.loaded();
+      return;
+    }
     this.phase = 'toPickup';
     this.host.say([
       { who: 'Ammini chechi', text: "Hello! You're the new jeep driver, alle? Thank God. I need you this minute.", seconds: 4.5 },

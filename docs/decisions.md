@@ -224,3 +224,35 @@ Newest at the bottom. One line of what, one of why.
   Drawn only, no kerb collision.
 - **Vehicles and people are box-built placeholders**, in the same style as the
   jeep. Buses carry no operator name or livery from life.
+
+## Milestone 4 tuning
+
+Done without a human at the controls, so by modelling one: a scripted
+"keyboard driver" whose every control is on or off, alongside the smooth
+analog one. Before tuning, the keyboard driver could not get the best ending
+at any pace, and lost most of the payasam at 55 km/h.
+
+- **Keyboard pedals now ramp** (throttle 0.18 s, brake 0.3 s to full, 0.1 s to
+  release). A tap is a dab, a hold is the full pedal. This changes the feel of
+  the jeep everywhere, not just in the mission; the constants are in
+  `src/input/ramp.ts` if it feels soft.
+- **Spill is quadratic over the rim** (rim 0.7 g, 60 %/s per g squared). A lap
+  over the edge costs a percent or two; a real wave still costs a lot. The
+  linear version punished small, unavoidable overshoots too hard.
+- **Clock 8.5 minutes, was 7.5.** The keyboard driver at a careful 45 km/h
+  needs 461 s.
+- **Where that leaves it** (payasam left, time): smooth 48 km/h 98 %, 413 s;
+  keyboard 45 km/h 90 %, 461 s; keyboard 55 km/h 46 % (the middle ending);
+  flat out, empty in 168 s. Both keyboard results are now tests.
+- **Retry starts loaded outside the shop**, facing the route, rather than
+  repeating the drive to the pickup. "Restart the job" in the pause menu still
+  starts from the beginning.
+- **A spill is now seen and explained**: pale blobs fly from the back of the
+  jeep, and the first spill of a run shows a one-line hint. One-minute and
+  lunch-has-started notices are shown once each.
+- **Traffic gives way at junctions**: whoever is nearer the middle goes first,
+  and nobody waits more than 4 s. Overlapping vehicles fell to 13 pair-frames
+  in 1.5 million in the test.
+- **Resetting or restarting clears traffic within 12 m** of where the jeep is
+  set down.
+- **The tip is capped at ₹400.**

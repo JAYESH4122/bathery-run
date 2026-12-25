@@ -47,6 +47,7 @@ describe('traffic', () => {
     expect(onLeft / checks).toBeGreaterThan(0.98);
     expect(worstOff).toBeLessThan(0);
     // On average the fleet is rolling, not gridlocked.
+    console.log(`mean speed ${(moved / 120 / traffic.opts.count).toFixed(1)} m/s`);
     expect(moved / 120 / traffic.opts.count).toBeGreaterThan(3);
   });
 
@@ -81,6 +82,7 @@ describe('traffic', () => {
         }
       }
     }
+    console.log(`overlapping pair-frames: ${overlaps} of ${pairs}`);
     expect(overlaps / pairs).toBeLessThan(0.0005);
   });
 

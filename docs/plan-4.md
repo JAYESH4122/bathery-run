@@ -65,7 +65,9 @@ test can play the whole mission with a scripted driver.
 
 ## Outcome
 
-Built as planned. The scripted careful driver finishes with 89 % of the
-payasam and 37 s in hand; the rough one empties the pots in two and a half
-minutes; the slow one is late. 38 tests pass. Not verified here: real frame
+Built as planned, then tuned (see "Milestone 4 tuning" in
+`docs/decisions.md`). After tuning, the scripted careful driver finishes with
+98 % of the payasam and 97 s in hand, a keyboard driver with 90 % and 49 s;
+the rough one empties the pots in under three minutes; the slow one is late.
+40 tests pass. Not verified here: real frame
 rate, and whether the mission is fun in the hand. See `docs/decisions.md`.

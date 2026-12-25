@@ -134,7 +134,7 @@ async function boot() {
       setTimeout(() => {
         ending = true;
         audio.suspend(true);
-        missionUi.showResult(r, restartJob, () => {
+        missionUi.showResult(r, () => restartJob(true), () => {
           ending = false;
           audio.suspend(false);
           last = performance.now();
@@ -144,16 +144,26 @@ async function boot() {
     },
   });
   let ending = false;
-  function restartJob() {
+  /** Take the job again: from the very start, or (a retry) already loaded outside the shop. */
+  function restartJob(fromShop = false) {
     ending = false;
     audio.suspend(false);
     mission.clear();
     traffic.clear();
-    placeOnRoad(0, 0, 6);
+    if (fromShop) {
+      const p = mission.pickupPoint, hit = roads.nearest(p.x, p.z, 60)!;
+      // Face the way the guide line will lead.
+      const route = graph.route(p.x, p.z, PLACES.hall.x, PLACES.hall.z);
+      let heading = Math.atan2(hit.dx, -hit.dz);
+      if (route && route.pts.length > 3 && (route.pts[2] - route.pts[0]) * hit.dx + (route.pts[3] - route.pts[1]) * hit.dz < 0) heading += Math.PI;
+      setDown(p.x, p.z, heading);
+    } else placeOnRoad(0, 0, 6);
     traffic.populate(curPos.x, curPos.z);
-    mission.start();
+    mission.start(fromShop);
+    hinted.spill = hinted.minute = hinted.late = false;
     last = performance.now();
   }
+  const hinted = { spill: false, minute: false, late: false };
   const perf = new Perf($('perf'), renderer);
   if (coarse) {
     input.device = 'touch';
@@ -197,6 +207,7 @@ async function boot() {
     // Face the way the jeep was already pointing, and keep left.
     if (keepHeading !== undefined && Math.cos(heading - keepHeading) < 0) heading += Math.PI;
     const side = Math.min(hit.seg.halfWidth * 0.45, 2);
+    traffic.clearAround(hit.x, hit.z, 12);
     setDown(hit.x - Math.cos(heading) * side, hit.z - Math.sin(heading) * side, heading);
   }
   const prevPos = new THREE.Vector3(), curPos = new THREE.Vector3(), renderPos = new THREE.Vector3();
@@ -340,6 +351,25 @@ async function boot() {
       if (running && !ending) {
         traffic.update(dt, renderPos.x, renderPos.z, car.speed);
         people.update(dt, renderPos.x, renderPos.z, car.speed);
+      }
+      if (running && mission.carrying) {
+        // Make a spill visible, and say the important things once.
+        const slosh = mission.cargo.slosh;
+        if (slosh > 1) {
+          effects.slop(Math.min(1, slosh - 1));
+          if (!hinted.spill) {
+            hinted.spill = true;
+            hud.toast("It's going over the side! Ease off: brake early, turn gently.", 4);
+          }
+        }
+        if (!hinted.minute && mission.timeLeft < 60) {
+          hinted.minute = true;
+          hud.toast('One minute to lunch', 3);
+        }
+        if (!hinted.late && mission.timeLeft < 0) {
+          hinted.late = true;
+          hud.toast('Lunch has started. There may still be time for payasam.', 4);
+        }
       }
       if (running) {
         missionUi.update(dt, mission, goal ? Math.hypot(goal.x - renderPos.x, goal.z - renderPos.z) : null);

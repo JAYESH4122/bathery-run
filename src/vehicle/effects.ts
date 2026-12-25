@@ -83,6 +83,24 @@ export class VehicleEffects {
     this.pMat.uniforms.scale.value = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));
   }
 
+  /** Payasam going over the side: a few pale blobs thrown from the back of the jeep. `amount` 0..1. */
+  slop(amount: number) {
+    const car = this.car;
+    const p0 = car.body.translation(), v = car.body.linvel();
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    const n = Math.min(4, Math.ceil(amount * 4));
+    for (let i = 0; i < n; i++) {
+      if (Math.random() > 0.35 + amount) continue;
+      const p = this.pHead;
+      this.pHead = (this.pHead + 1) % MAX_PARTICLES;
+      const side = (Math.random() - 0.5) * 1.3;
+      this.pPos.set([p0.x - fx * 1.3 - fz * side, p0.y + 0.75, p0.z - fz * 1.3 + fx * side], p * 3);
+      this.pVel.set([v.x * 0.8 - fz * side * 2.5 + (Math.random() - 0.5), 1.6 + Math.random() * 1.4, v.z * 0.8 + fx * side * 2.5 + (Math.random() - 0.5)], p * 3);
+      this.pLife[p] = 0.25;
+      this.pData[p * 2 + 1] = 0.22;
+    }
+  }
+
   clear() {
     this.skidAlpha.fill(0);
     this.skidGeo.attributes.alpha.needsUpdate = true;

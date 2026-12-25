@@ -27,6 +27,8 @@ interface Vehicle {
   tint: THREE.Color;
   /** Seconds left standing still (bus stop, or after being bumped). */
   wait: number;
+  /** Seconds spent giving way at the junction ahead. */
+  yielding: number;
   /** Stop (index into the segment's stop list) served most recently, so a bus doesn't stop twice. */
   lastStop: number;
   body: RAPIER.RigidBody | null;
@@ -173,7 +175,7 @@ export class Traffic {
       x: this.lp.x, y: this.land.roadSurfaceAt(this.lp.x, this.lp.z), z: this.lp.z,
       heading: Math.atan2(this.lp.dx, -this.lp.dz), pitch: 0,
       tint: new THREE.Color(k.tints[Math.floor(this.rnd() * k.tints.length)]),
-      wait: 0, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
+      wait: 0, yielding: 0, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
     });
   }
 
@@ -189,6 +191,10 @@ export class Traffic {
   }
   clear() {
     for (let i = this.vehicles.length - 1; i >= 0; i--) this.retire(i);
+  }
+  /** Make room: retire anything within `radius` of a point (the jeep is about to be set down there). */
+  clearAround(x: number, z: number, radius: number) {
+    for (let i = this.vehicles.length - 1; i >= 0; i--) if (Math.hypot(this.vehicles[i].x - x, this.vehicles[i].z - z) < radius) this.retire(i);
   }
 
   /** Fill the streets at once (at the start, before anyone is looking). */
@@ -247,6 +253,24 @@ export class Traffic {
       // Ease off for the junction ahead.
       const left = total - v.d;
       if (left < 22) want *= 0.5 + 0.5 * (left / 22);
+      // Give way there: whoever is nearer the middle of the junction goes first.
+      let giveWay = false;
+      if (left < 16 && left > 2.5 && v.yielding < 4) {
+        const p = seg.pts, e = v.forward ? p.length - 2 : 0;
+        const jx = p[e], jz = p[e + 1];
+        for (const o of this.vehicles) {
+          if (o === v || (o.seg === v.seg && o.forward === v.forward) || o.speed < 0.5 && o.wait > 0) continue;
+          const od = Math.hypot(o.x - jx, o.z - jz);
+          if (od < 11 && od < left - 0.5) {
+            giveWay = true;
+            break;
+          }
+        }
+      }
+      if (giveWay) {
+        v.yielding += dt;
+        want = Math.min(want, Math.max(0, (left - 5) * 0.9));
+      } else if (left > 16) v.yielding = 0;
       // Hold a gap to whoever is ahead in the same lane (or just round the corner, close by).
       for (const o of this.vehicles) {
         if (o === v) continue;

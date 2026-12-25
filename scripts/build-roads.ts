@@ -31,7 +31,7 @@ const outPath = resolve(here, '../public/world/roads.json');
 const SCALE = 0.1; // metres per stored unit
 const SIMPLIFY_TOLERANCE = 0.25; // metres
 
-const raw = JSON.parse(readFileSync(inPath, 'utf8')) as { elements: OsmWay[] };
+const raw = JSON.parse(readFileSync(inPath, 'utf8')) as { elements: OsmWay[]; source?: string };
 const classIndex = new Map(ROAD_CLASSES.map((c, i) => [c.id, i]));
 
 const inBox = (lat: number, lon: number) =>
@@ -170,7 +170,10 @@ for (const w of ways) {
 const b = localBounds();
 const out = {
   version: 1,
-  attribution: 'Map data © OpenStreetMap contributors, ODbL 1.0',
+  attribution: raw.source?.includes('Overture')
+    ? 'Map data © OpenStreetMap contributors, via Overture Maps Foundation, ODbL 1.0'
+    : 'Map data © OpenStreetMap contributors, ODbL 1.0',
+  source: raw.source ?? 'OpenStreetMap via Overpass API',
   origin: ORIGIN,
   scale: SCALE,
   bounds: [b.minX, b.minZ, b.maxX, b.maxZ].map((v) => Math.round(v)),

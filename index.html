@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1f3b2d" />
+    <title>Bathery Run</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Bathery Run game view"></canvas>
+
+    <div id="hud" hidden>
+      <div class="road" id="road"></div>
+      <div class="drift" id="drift"></div>
+      <div class="toast" id="toast" role="status"></div>
+      <div class="dash">
+        <div class="rpm"><i id="rpm"></i></div>
+        <div class="readout">
+          <span class="gear" id="gear">1</span>
+          <span class="speed" id="speed">0</span>
+          <span class="unit">km/h</span>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <pre class="perf" id="perf" hidden></pre>
+    </div>
+
+    <div id="touch" hidden>
+      <div class="steer" data-touch="steer"><div class="knob" data-touch="knob"></div></div>
+      <div class="top-buttons">
+        <button data-touch="pause" aria-label="Pause">II</button>
+        <button data-touch="camera" aria-label="Change camera">CAM</button>
+        <button data-touch="reset" aria-label="Reset jeep">RESET</button>
+      </div>
+      <button class="pedal handbrake" data-touch="handbrake" aria-label="Handbrake">HAND<br />BRAKE</button>
+      <button class="pedal brake" data-touch="brake" aria-label="Brake and reverse">BRAKE</button>
+      <button class="pedal gas" data-touch="gas" aria-label="Accelerate">GAS</button>
+    </div>
+
+    <div id="start" class="screen">
+      <div class="panel">
+        <p class="kicker">Sulthan Bathery · Wayanad</p>
+        <h1>Bathery Run</h1>
+        <p class="ml" lang="ml">ബത്തേരി റൺ</p>
+        <p class="lede">Drive test. One jeep, the real roads of the town, nothing else yet. Find out how it handles.</p>
+        <button id="startBtn" class="primary" disabled>Loading…</button>
+        <div class="controls">
+          <div>
+            <h2>Keyboard</h2>
+            <dl>
+              <dt>W / S or ↑ / ↓</dt><dd>Accelerate, brake and reverse</dd>
+              <dt>A / D or ← / →</dt><dd>Steer</dd>
+              <dt>Space</dt><dd>Handbrake</dd>
+              <dt>R · C · M</dt><dd>Reset, camera, mute</dd>
+              <dt>P or Esc · F3</dt><dd>Pause, frame-time readout</dd>
+            </dl>
+          </div>
+          <div>
+            <h2>Gamepad</h2>
+            <dl>
+              <dt>RT / LT</dt><dd>Accelerate, brake and reverse</dd>
+              <dt>Left stick</dt><dd>Steer</dd>
+              <dt>A or RB</dt><dd>Handbrake</dd>
+              <dt>Y · X · Start</dt><dd>Reset, camera, pause</dd>
+            </dl>
+            <h2>Touch</h2>
+            <dl><dt>Left thumb</dt><dd>Slide to steer</dd><dt>Right thumb</dt><dd>Pedals</dd></dl>
+          </div>
+        </div>
+        <p class="credit">
+          Map data from <strong>OpenStreetMap</strong> © OpenStreetMap contributors.
+          <button id="creditsBtn" class="link">Credits</button>
+        </p>
+      </div>
+    </div>
+
+    <div id="credits" class="screen" hidden>
+      <div class="panel">
+        <h1 class="small">Credits</h1>
+        <h2>Map</h2>
+        <p>
+          Road network from <strong>OpenStreetMap</strong>, © OpenStreetMap contributors, available under the
+          Open Database License (ODbL) 1.0. openstreetmap.org/copyright<br />
+          This build reads the OpenStreetMap roads through the <strong>Overture Maps Foundation</strong>
+          transportation dataset (ODbL 1.0). overturemaps.org
+        </p>
+        <p>Road names and public landmark names are real. Every shop, person and brand in the game is fictional.</p>
+        <h2>Software</h2>
+        <p>three.js (MIT) · Rapier physics by Dimforge (Apache-2.0) · Vite (MIT) · lil-gui (MIT)</p>
+        <h2>Game</h2>
+        <p>A love letter to Sulthan Bathery. Jeep, sound and art in this build are placeholders.</p>
+        <button id="creditsBack" class="primary">Back</button>
+      </div>
+    </div>
+
+    <div id="pause" class="screen" hidden>
+      <div class="panel narrow">
+        <h1 class="small">Paused</h1>
+        <button id="resumeBtn" class="primary">Resume</button>
+        <button id="pauseCredits" class="link">Credits</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

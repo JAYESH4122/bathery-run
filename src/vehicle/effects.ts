@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { ORDER } from '../world/roadMesh';
+import type { Vehicle } from './vehicle';
+
+const MAX_QUADS = 1600;
+const MAX_PARTICLES = 220;
+
+/** Skid marks (a ring buffer of ground quads) and tyre smoke / dust (a ring buffer of points). */
+export class VehicleEffects {
+  readonly group = new THREE.Group();
+
+  private readonly skidPos = new Float32Array(MAX_QUADS * 4 * 3);
+  private readonly skidAlpha = new Float32Array(MAX_QUADS * 4);
+  private readonly skidGeo = new THREE.BufferGeometry();
+  private skidHead = 0;
+  private readonly last: ({ lx: number; lz: number; rx: number; rz: number; a: number } | null)[] = [null, null, null, null];
+
+  private readonly pPos = new Float32Array(MAX_PARTICLES * 3);
+  private readonly pVel = new Float32Array(MAX_PARTICLES * 3);
+  private readonly pLife = new Float32Array(MAX_PARTICLES);
+  private readonly pData = new Float32Array(MAX_PARTICLES * 2); // life 0..1, kind
+  private readonly pGeo = new THREE.BufferGeometry();
+  private pHead = 0;
+  private spawnDebt = 0;
+
+  constructor(private readonly car: Vehicle) {
+    const idx: number[] = [];
+    for (let q = 0; q < MAX_QUADS; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
+    this.skidGeo.setAttribute('position', new THREE.BufferAttribute(this.skidPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.skidGeo.setAttribute('alpha', new THREE.BufferAttribute(this.skidAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+    this.skidGeo.setIndex(idx);
+    const skidMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      vertexShader: /* glsl */ `
+        attribute float alpha; varying float vA;
+        void main() { vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying float vA;
+        void main() { gl_FragColor = vec4(0.06, 0.06, 0.07, vA); }`,
+    });
+    const skids = new THREE.Mesh(this.skidGeo, skidMat);
+    skids.frustumCulled = false;
+    skids.renderOrder = ORDER.skid;
+    this.group.add(skids);
+
+    this.pLife.fill(1);
+    this.pData.fill(1);
+    this.pGeo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.pGeo.setAttribute('data', new THREE.BufferAttribute(this.pData, 2).setUsage(THREE.DynamicDrawUsage));
+    const pMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { scale: { value: 600 } },
+      vertexShader: /* glsl */ `
+        attribute vec2 data; uniform float scale; varying vec2 vData;
+        void main() {
+          vData = data;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = data.x >= 1.0 ? 0.0 : scale * (0.5 + data.x * 1.9) / -mv.z;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vData;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          float a = smoothstep(1.0, 0.2, r) * (1.0 - vData.x) * (1.0 - vData.x) * 0.5;
+          vec3 c = mix(vec3(0.93, 0.93, 0.95), vec3(0.62, 0.47, 0.33), vData.y);
+          gl_FragColor = vec4(c, a);
+        }`,
+    });
+    const points = new THREE.Points(this.pGeo, pMat);
+    points.frustumCulled = false;
+    this.group.add(points);
+    this.pMat = pMat;
+  }
+  private readonly pMat: THREE.ShaderMaterial;
+
+  setViewport(heightPx: number, fovDeg: number) {
+    this.pMat.uniforms.scale.value = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));
+  }
+
+  clear() {
+    this.skidAlpha.fill(0);
+    this.skidGeo.attributes.alpha.needsUpdate = true;
+    this.last.fill(null);
+  }
+
+  update(dt: number) {
+    const car = this.car;
+    let skidDirty = false;
+
+    car.wheels.forEach((w, i) => {
+      const marking = w.contact && w.skid > 0.25 && w.surface.kind === 'asphalt';
+      if (!marking) {
+        this.last[i] = null;
+      } else {
+        // Mark edges run across the direction of travel.
+        const v = car.body.linvel();
+        const sp = Math.hypot(v.x, v.z) || 1;
+        const nx = (v.z / sp) * 0.11, nz = (-v.x / sp) * 0.11;
+        const cur = { lx: w.cx + nx, lz: w.cz + nz, rx: w.cx - nx, rz: w.cz - nz, a: Math.min(0.55, w.skid * 0.5) };
+        const prev = this.last[i];
+        if (!prev) {
+          this.last[i] = cur;
+        } else if (Math.hypot(cur.lx - prev.lx, cur.lz - prev.lz) > 0.35) {
+          const o = this.skidHead * 12;
+          const y = 0.0;
+          this.skidPos.set([prev.lx, y, prev.lz, cur.lx, y, cur.lz, cur.rx, y, cur.rz, prev.rx, y, prev.rz], o);
+          this.skidAlpha.set([prev.a, cur.a, cur.a, prev.a], this.skidHead * 4);
+          this.skidHead = (this.skidHead + 1) % MAX_QUADS;
+          this.last[i] = cur;
+          skidDirty = true;
+        }
+      }
+    });
+    if (skidDirty) {
+      this.skidGeo.attributes.position.needsUpdate = true;
+      this.skidGeo.attributes.alpha.needsUpdate = true;
+    }
+
+    // Spawn smoke from sliding tyres and dust from anything moving off the asphalt.
+    this.spawnDebt += dt;
+    const step = 1 / 70;
+    while (this.spawnDebt > step) {
+      this.spawnDebt -= step;
+      for (const w of car.wheels) {
+        if (!w.contact) continue;
+        const offroad = w.surface.kind !== 'asphalt';
+        const dust = offroad ? Math.min(1, car.speed / 18) * 0.5 + w.skid * 0.5 : 0;
+        const smoke = offroad ? 0 : Math.max(0, w.skid - 0.35);
+        const chance = Math.max(dust, smoke) * (w.front ? 0.35 : 0.8);
+        if (Math.random() > chance) continue;
+        const p = this.pHead;
+        this.pHead = (this.pHead + 1) % MAX_PARTICLES;
+        this.pPos.set([w.cx + (Math.random() - 0.5) * 0.3, 0.15, w.cz + (Math.random() - 0.5) * 0.3], p * 3);
+        const v = car.body.linvel();
+        this.pVel.set([v.x * 0.12 + (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.9, v.z * 0.12 + (Math.random() - 0.5) * 1.2], p * 3);
+        this.pLife[p] = 0;
+        this.pData[p * 2 + 1] = offroad ? 1 : 0;
+      }
+    }
+    for (let p = 0; p < MAX_PARTICLES; p++) {
+      if (this.pLife[p] >= 1) continue;
+      this.pLife[p] = Math.min(1, this.pLife[p] + dt / 1.1);
+      this.pPos[p * 3] += this.pVel[p * 3] * dt;
+      this.pPos[p * 3 + 1] += this.pVel[p * 3 + 1] * dt;
+      this.pPos[p * 3 + 2] += this.pVel[p * 3 + 2] * dt;
+      this.pVel[p * 3] *= 1 - 1.5 * dt;
+      this.pVel[p * 3 + 2] *= 1 - 1.5 * dt;
+      this.pData[p * 2] = this.pLife[p];
+    }
+    this.pGeo.attributes.position.needsUpdate = true;
+    this.pGeo.attributes.data.needsUpdate = true;
+  }
+}

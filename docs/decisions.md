@@ -34,3 +34,31 @@ Newest at the bottom. One line of what, one of why.
   replaced in M5.
 - **Jeep is a generic open-top hill jeep built from primitives.** No real
   brand shapes or badges.
+- **Roads fetched from Overture Maps (release 2026-12-16.0), not Overpass, for
+  the committed data.** The build container could not complete a connection to
+  overpass-api.de even once allowed. Overture's transportation theme is the
+  OpenStreetMap road network republished under ODbL, and the brief already
+  names Overture as a source. `fetch-osm.ts` (Overpass) remains the primary
+  script and writes the same raw format. Counts differ from the brief's 642
+  ways because Overture splits ways differently: 1173 segments in the bbox,
+  1155 drivable, 41 named, 145.5 km. Its class `unknown` (131 segments, OSM
+  `highway=road`) is kept as a narrow minor road.
+- **Flat-world draw order instead of depth for ground, roads, paint and skid
+  marks.** They are coplanar, so they are painted back to front with depth
+  test off (ground, roads by rank, paint, skids). No z-fighting at any
+  distance, no polygon offset. This only works while the world is flat and
+  must be replaced when terrain arrives in M2.
+- **Slides are an assisted model, not pure tyre physics.** Normal cornering is
+  rear-biased grip (mild understeer, no surprise spins on a keyboard). Past
+  10 deg of body slip three helpers fade in: front wheels self-align with the
+  direction of travel, the driver's steering becomes "how much angle", and
+  throttle keeps the rear loose. Measured result: handbrake gives ~48 deg of
+  slip, steer + throttle holds 30-38 deg, letting go recovers in about 1 s.
+  All of it is in `config.ts` and the `?tune` panel.
+- **Tyre forces are applied as continuous forces, not impulses.** Impulses
+  applied before `world.step()` are integrated differently from gravity by
+  Rapier's substepping solver and left a constant 3 cm/s phantom velocity.
+- **Jeep static parts merged per material.** 176 draw calls down to ~46 with
+  shadows; matters for the phone target.
+- **Dynamic resolution.** Pixel ratio steps down when frames exceed 21 ms and
+  back up when under 12 ms, so weak GPUs trade sharpness for frame rate.

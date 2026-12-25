@@ -11,7 +11,9 @@
     "test": "vitest run",
     "world:fetch": "tsx scripts/fetch-osm.ts",
     "world:build": "tsx scripts/build-roads.ts",
-    "world": "npm run world:fetch && npm run world:build"
+    "world": "npm run world:fetch && npm run world:build",
+    "world:fetch:overture": "python3 scripts/fetch-overture-roads.py",
+    "telemetry": "tsx scripts/telemetry.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

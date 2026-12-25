@@ -1,3 +1,4 @@
+import { atmo } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Land } from '../world/land';
@@ -99,6 +100,10 @@ export class Pedestrians {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.uTime;
+      shader.uniforms.uLamp = atmo.uLamp;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uLamp;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uLamp * 0.11;');
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 aPart;\nattribute vec2 aAnim;\nattribute vec3 aTop;\nattribute vec3 aLow;\nattribute vec3 aSkin;\nuniform float uTime;')
         .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= aPart.y < 0.5 ? vec3(1.0) : aPart.y < 1.5 ? aTop : aPart.y < 2.5 ? aLow : aSkin;')

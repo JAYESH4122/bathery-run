@@ -183,3 +183,17 @@ body.touch .talk { bottom: auto; top: max(10px, env(safe-area-inset-top)); left:
 #setWeather { text-transform: capitalize; }
 .chip:hover { background: rgba(31, 59, 45, 0.08); }
 .chip:focus-visible, .settings input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Short screens (a phone on its side): menus must fit without scrolling past the buttons. */
+@media (max-height: 520px) {
+  .screen { place-items: start center; padding: 8px; }
+  .panel.narrow { width: min(560px, 100%); padding: 12px 20px 10px; border-top-width: 5px; }
+  .panel.narrow h1.small { font-size: 24px; margin-bottom: 6px; }
+  .panel.narrow .primary { padding-top: 9px; padding-bottom: 9px; }
+  .settings { grid-template-columns: auto 1fr auto 1fr; margin: 8px 0 4px; gap: 6px 12px; }
+  .chip { min-height: 36px; padding: 4px 12px; }
+  .end #endStory { font-size: 14px; line-height: 1.35; }
+  .end .kicker { display: none; }
+  .end .stars { font-size: 24px; margin: 0; }
+  .end dl { grid-template-columns: auto auto auto auto; margin: 6px auto 8px; font-size: 14px; gap: 2px 18px; }
+}

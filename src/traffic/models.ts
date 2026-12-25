@@ -1,3 +1,4 @@
+import { atmo } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -109,6 +110,11 @@ export function vehicleKinds(): VehicleKind[] {
 export function trafficMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.uLamp = atmo.uLamp;
+    // After dark, the street's lamps and shop fronts lift vehicles out of silhouette.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uLamp;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uLamp * 0.11;');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPaint;\nattribute vec3 aTint;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), aTint, aPaint);');

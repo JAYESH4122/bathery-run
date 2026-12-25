@@ -18,6 +18,9 @@ export class EngineAudio {
   private windGain!: GainNode;
   private rumbleGain!: GainNode;
   private hissGain!: GainNode;
+  private clatterGain!: GainNode;
+  private clatterRate!: OscillatorNode;
+  private clatterFilter!: BiquadFilterNode;
   /** 0..1 from the weather: tyres hiss on a wet road and squeal less. */
   wet = 0;
   /** True while the result card is up: the jeep falls silent, the world does not. */
@@ -67,6 +70,27 @@ export class EngineAudio {
     [, this.windGain] = band('highpass', 900, 0.5);
     [, this.rumbleGain] = band('lowpass', 220, 0.7);
     [, this.hissGain] = band('highpass', 3200, 0.4);
+
+    // Diesel clatter: a band of noise switched on and off at the firing rate. This, more than the
+    // tone, is what says "diesel jeep" rather than "synthesiser".
+    this.clatterFilter = ctx.createBiquadFilter();
+    this.clatterFilter.type = 'bandpass';
+    this.clatterFilter.frequency.value = 1900;
+    this.clatterFilter.Q.value = 0.9;
+    const gate = ctx.createGain();
+    gate.gain.value = 0;
+    this.clatterRate = ctx.createOscillator();
+    this.clatterRate.type = 'sawtooth';
+    const shape = ctx.createWaveShaper();
+    // Only the top of each sawtooth opens the gate: short knocks with silence between.
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) curve[i] = Math.pow(Math.max(0, (i / 255) * 2 - 1), 6);
+    shape.curve = curve;
+    this.clatterRate.connect(shape).connect(gate.gain);
+    this.clatterRate.start();
+    this.clatterGain = ctx.createGain();
+    this.clatterGain.gain.value = 0;
+    noise.connect(this.clatterFilter).connect(gate).connect(this.clatterGain).connect(this.master);
   }
 
   update(car: Vehicle) {
@@ -83,7 +107,11 @@ export class EngineAudio {
     set(this.oscSub.frequency, f * 0.5);
     const rpmN = car.rpm / car.cfg.redlineRpm;
     set(this.engineFilter.frequency, 260 + rpmN * 900 + car.engineLoad * 1500);
-    set(this.engineGain.gain, 0.1 + car.engineLoad * 0.16 + rpmN * 0.05);
+    set(this.engineGain.gain, 0.085 + car.engineLoad * 0.13 + rpmN * 0.04);
+    set(this.clatterRate.frequency, f);
+    // Loudest at idle and under load low down; smooths out as the revs rise.
+    set(this.clatterGain.gain, (0.16 + car.engineLoad * 0.2) * (1 - 0.6 * rpmN), 0.06);
+    set(this.clatterFilter.frequency, 1500 + rpmN * 1400);
 
     let skid = 0, rough = 0;
     for (const w of car.wheels) {

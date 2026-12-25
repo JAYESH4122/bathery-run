@@ -11,6 +11,10 @@ export const atmo = {
   uWet: { value: 0 },
   /** Street lamps and lit windows: comes on at dusk, a little before full night. */
   uLamp: { value: 0 },
+  /** 0..1, rain falling now (uWet lingers after it stops). */
+  uRain: { value: 0 },
+  /** Seconds, for anything that animates with the weather. */
+  uTime: { value: 0 },
   /** What a wet road mirrors: the sky near the horizon. */
   uSky: { value: new THREE.Color(0xc4d6d6) },
 };
@@ -151,6 +155,7 @@ export class Atmosphere {
 
   update(dt: number) {
     if (this.dayMinutes > 0) this.hour = (this.hour + (dt * 24) / (this.dayMinutes * 60)) % 24;
+    atmo.uTime.value += dt;
     this.spell -= dt;
     if (this.spell <= 0) this.setWeather(this.mode === 'auto' ? this.chooseNext() : this.mode);
 
@@ -220,6 +225,7 @@ export class Atmosphere {
     atmo.uNight.value = this.night;
     atmo.uWet.value = this.wet;
     atmo.uLamp.value = this.lamps;
+    atmo.uRain.value = this.rain;
     atmo.uSky.value.copy(this.horizon).lerp(this.zenith, 0.35);
   }
 

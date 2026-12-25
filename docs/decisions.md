@@ -332,3 +332,19 @@ at any pace, and lost most of the payasam at 55 km/h.
   world and the music carry on, and a short figure marks the ending.
 - **Sound and music volume, time and weather are in the pause menu**; volumes
   are remembered on the device.
+
+### Atmosphere tuning pass
+
+- **Pause menu and result card now fit a phone held sideways.** Adding the
+  settings had pushed "Restart the job" and "Credits" off the bottom of the
+  screen. On short screens both cards go wider and flatter; checked at 360 and
+  320 px high.
+- **Vehicles and people are lifted out of silhouette after dark** by a small
+  warm glow tied to the lamp switch, standing in for the street light the
+  painted lamps cannot cast on them.
+- **Raindrops land**: rings spread on the tarmac near the camera while it
+  rains, drawn in the road shader.
+- **The engine has diesel clatter**: a band of noise gated at the firing
+  rate, loudest at idle and under load low down. The tone underneath was
+  turned down to make room. Measured at -30 dBFS at idle to -22 flat out,
+  against music at -27 to -23, so neither buries the other.

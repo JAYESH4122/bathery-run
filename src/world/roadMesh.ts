@@ -302,6 +302,8 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uFade = fade;
       shader.uniforms.uWet = atmo.uWet;
+      shader.uniforms.uRain = atmo.uRain;
+      shader.uniforms.uRainTime = atmo.uTime;
       shader.uniforms.uSky = atmo.uSky;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
@@ -310,7 +312,7 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
         .replace(
           '#include <common>',
           /* glsl */ `#include <common>
-          varying vec3 vWorld; uniform vec2 uFade; uniform float uWet; uniform vec3 uSky;
+          varying vec3 vWorld; uniform vec2 uFade; uniform float uWet; uniform vec3 uSky; uniform float uRain; uniform float uRainTime;
           vec3 rSheen;
           float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float rNoise(vec2 p) {
@@ -333,7 +335,19 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
           vec3 rView = normalize(cameraPosition - vWorld);
           float fres = pow(1.0 - clamp(rView.y, 0.0, 1.0), 4.0);
           float ripple = 0.85 + 0.15 * rNoise(vWorld.xz * 9.0);
-          rSheen = uSky * uWet * (fres * (0.4 + 0.5 * puddle) + puddle * 0.06) * ripple;`,
+          // Drops landing: each half-metre cell fires a ring now and then, close to the camera only.
+          float rings = 0.0;
+          if (uRain > 0.05 && rd < 45.0) {
+            vec2 cellP = vWorld.xz * 2.1;
+            vec2 cell = floor(cellP);
+            float seed = rHash(cell);
+            float life = fract(uRainTime * (0.9 + seed * 0.6) + seed * 13.0);
+            vec2 c = cell + 0.3 + 0.4 * vec2(rHash(cell + 5.0), rHash(cell + 9.0));
+            float r = length(cellP - c);
+            float fire = step(1.0 - uRain * 0.75, rHash(cell + floor(uRainTime * (0.9 + seed * 0.6) + seed * 13.0)));
+            rings = fire * smoothstep(0.05, 0.0, abs(r - life * 0.42)) * (1.0 - life) * smoothstep(45.0, 20.0, rd);
+          }
+          rSheen = uSky * uWet * (fres * (0.4 + 0.5 * puddle) + puddle * 0.06) * ripple + uSky * rings * 0.55;`,
         )
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rSheen;');
     };

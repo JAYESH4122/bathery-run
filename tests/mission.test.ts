@@ -1,0 +1,134 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { PayasamRun, PLACES, RULES, type Line, type MissionHost, type Result } from '../src/mission/payasamRun';
+import { RoadGraph, type Route } from '../src/world/routing';
+import { DT, makeWorld } from './world';
+
+let w: Awaited<ReturnType<typeof makeWorld>>;
+let graph: RoadGraph;
+beforeAll(async () => {
+  w = await makeWorld();
+  graph = new RoadGraph(w.land.roads);
+});
+
+describe('routing', () => {
+  it('finds a drivable route across town', () => {
+    const r = graph.route(-23, 19, PLACES.hall.x, PLACES.hall.z)!;
+    expect(r.length).toBeGreaterThan(1500);
+    expect(r.length).toBeLessThan(4000);
+    // Continuous, and on the road all the way.
+    for (let i = 0; i + 3 < r.pts.length; i += 2) expect(Math.hypot(r.pts[i + 2] - r.pts[i], r.pts[i + 3] - r.pts[i + 1])).toBeLessThan(40);
+    for (let i = 0; i < r.pts.length; i += 20) expect(w.land.roads.nearest(r.pts[i], r.pts[i + 1], 5)).not.toBeNull();
+  });
+
+  it('goes round a blocked road', () => {
+    const open = graph.route(-185, -480, PLACES.hall.x, PLACES.hall.z)!;
+    const seg = graph.indexOf(w.land.roads.nearest(PLACES.tree.x, PLACES.tree.z, 40)!.seg);
+    graph.block(seg);
+    const round = graph.route(-185, -480, PLACES.hall.x, PLACES.hall.z)!;
+    graph.block(seg, false);
+    expect(round.length).toBeGreaterThan(open.length * 1.2);
+    expect(round.length).toBeLessThan(open.length * 2.5);
+    for (let i = 0; i < round.pts.length; i += 2) expect(Math.hypot(round.pts[i] - PLACES.tree.x, round.pts[i + 1] - PLACES.tree.z)).toBeGreaterThan(20);
+  });
+});
+
+/** Plays the mission with a scripted driver who follows the guide line. */
+function play(cruiseKmh: number, opts: { rough?: boolean; maxSeconds?: number } = {}) {
+  const log: string[] = [];
+  let route: Route | null = null, result: Result | null = null, treeDown = false;
+  const host: MissionHost = {
+    say: (lines: Line[]) => log.push(...lines.map((l) => l.who)),
+    objective: () => {},
+    target: () => {},
+    route: (r) => (route = r),
+    tree: (t) => (treeDown = !!t),
+    finished: (r) => (result = r),
+  };
+  const mission = new PayasamRun(graph, host);
+  const start = w.land.roads.nearest(0, 0, 1e6, 6)!;
+  w.setDown(start.x, start.z, Math.atan2(start.dx, -start.dz));
+  w.step(0.5);
+  mission.start();
+  const car = w.car;
+  let t = 0, minUp = 1, sawTree = false, pickedAt = -1;
+  const goalOf = () => (mission.phase === 'toPickup' || mission.phase === 'loading' ? PLACES.pickup : PLACES.hall);
+  for (; t < (opts.maxSeconds ?? 900) && mission.active; t += DT) {
+    const p = car.body.translation(), v = car.body.linvel();
+    mission.update(DT, { x: p.x, z: p.z, vx: v.x, vy: v.y, vz: v.z });
+    sawTree ||= treeDown;
+    if (pickedAt < 0 && mission.carrying) pickedAt = t;
+    const pts = (route as Route | null)?.pts ?? [];
+    // Aim at the guide line about 12 m ahead.
+    let aim = 0, walked = 0;
+    while (aim + 3 < pts.length && walked < 12) {
+      walked += Math.hypot(pts[aim + 2] - pts[aim], pts[aim + 3] - pts[aim + 1]);
+      aim += 2;
+    }
+    const g = goalOf();
+    const toGoal = Math.hypot(p.x - g.x, p.z - g.z);
+    const tx = pts.length > 3 && toGoal > 12 ? pts[aim] : g.x, tz = pts.length > 3 && toGoal > 12 ? pts[aim + 1] : g.z;
+    let err = Math.atan2(tx - p.x, -(tz - p.z)) - car.heading;
+    while (err > Math.PI) err -= 2 * Math.PI;
+    while (err < -Math.PI) err += 2 * Math.PI;
+    const kmh = car.forwardSpeed * 3.6;
+    // Look further down the line for bends, and slow for them in good time.
+    let bend = 0;
+    for (let i = aim, far = 0; i + 5 < pts.length && far < (opts.rough ? 25 : 60); i += 2) {
+      const a = Math.atan2(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), b = Math.atan2(pts[i + 4] - pts[i + 2], pts[i + 5] - pts[i + 3]);
+      let d = Math.abs(b - a);
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      bend += d;
+      far += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    }
+    let limit = Math.abs(err) > 0.5 || bend > 1.2 ? 16 : Math.abs(err) > 0.2 || bend > 0.6 ? 28 : cruiseKmh;
+    // Brake to a stop at the marker.
+    if (toGoal < 60) limit = Math.min(limit, Math.max(0, (toGoal - 4) * 0.9));
+    const stopping = toGoal < RULES.stopRadius - 3;
+    w.step(DT, {
+      steer: Math.max(-1, Math.min(1, err * (opts.rough ? 4 : 2))),
+      // The careful driver feeds the throttle in; the rough one stamps on it.
+      throttle: stopping ? 0 : opts.rough ? (kmh < limit ? 1 : 0) : Math.max(0, Math.min(0.6, (limit - kmh) * 0.08)),
+      brake: stopping ? 0.35 : opts.rough ? (kmh > limit + 5 ? 1 : 0) : Math.max(0, Math.min(0.3, (kmh - limit - 3) * 0.03)),
+    });
+    minUp = Math.min(minUp, car.uy);
+    if (process.env.SPILL_LOG && mission.cargo.slosh > 1 && Math.floor(t * 4) !== Math.floor((t - DT) * 4)) console.log(`   t ${t.toFixed(1)} kmh ${kmh.toFixed(0)} limit ${limit.toFixed(0)} err ${err.toFixed(2)} bend ${bend.toFixed(2)} slosh ${mission.cargo.slosh.toFixed(2)} goal ${toGoal.toFixed(0)}`);
+  }
+  const c = mission.cargo;
+  console.log(`  peak ${c.peak.toFixed(2)} g, lost to slosh ${c.lostToSlosh.toFixed(1)}, to bumps ${c.lostToBumps.toFixed(1)}`);
+  mission.clear();
+  return { result: result as Result | null, log, t, minUp, sawTree, pickedAt, twisted: log.includes('Kunjappan') };
+}
+
+describe('The Payasam Run', () => {
+  it('can be finished in time by a careful driver, with the twist on the way', () => {
+    const run = play(48);
+    expect(run.result).not.toBeNull();
+    const r = run.result!;
+    console.log(`careful: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s of ${RULES.timeLimit}, pickup after ${run.pickedAt.toFixed(0)} s`);
+    expect(run.sawTree).toBe(true);
+    expect(run.twisted).toBe(true);
+    expect(run.minUp).toBeGreaterThan(0.8);
+    expect(r.ending).toBe('great');
+    expect(r.cargo).toBeGreaterThanOrEqual(85);
+    // In time, but not with half the clock to spare.
+    expect(r.seconds).toBeLessThan(RULES.timeLimit - 20);
+    expect(r.seconds).toBeGreaterThan(RULES.timeLimit * 0.55);
+    expect(r.stars).toBe(3);
+  }, 120_000);
+
+  it('spills when thrashed', () => {
+    const run = play(80, { rough: true });
+    const r = run.result!;
+    console.log(`rough: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
+    expect(r.cargo).toBeLessThan(75);
+    expect(r.ending).not.toBe('great');
+  }, 120_000);
+
+  it('is lost by dawdling', () => {
+    const run = play(17);
+    const r = run.result!;
+    console.log(`slow: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
+    expect(['late', 'enough']).toContain(r.ending);
+    expect(r.stars).toBeLessThan(3);
+  }, 240_000);
+});

@@ -29,6 +29,9 @@ interface Vehicle {
   wait: number;
   /** Seconds spent giving way at the junction ahead. */
   yielding: number;
+  /** Seconds held up behind the jeep, and how far (m, to the right) it has pulled out to get round. */
+  held: number;
+  shift: number;
   /** Stop (index into the segment's stop list) served most recently, so a bus doesn't stop twice. */
   lastStop: number;
   body: RAPIER.RigidBody | null;
@@ -175,7 +178,7 @@ export class Traffic {
       x: this.lp.x, y: this.land.roadSurfaceAt(this.lp.x, this.lp.z), z: this.lp.z,
       heading: Math.atan2(this.lp.dx, -this.lp.dz), pitch: 0,
       tint: new THREE.Color(k.tints[Math.floor(this.rnd() * k.tints.length)]),
-      wait: 0, yielding: 0, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
+      wait: 0, yielding: 0, held: 0, shift: 0, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
     });
   }
 
@@ -287,10 +290,41 @@ export class Traffic {
       {
         const ox = px - v.x, oz = pz - v.z;
         const ahead = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx);
-        if (ahead > -1 && ahead < 9 + v.speed * 1.6 + kind.length / 2 && side < kind.width / 2 + 1.5) {
+        const inWay = ahead > -1 && ahead < 9 + v.speed * 1.6 + kind.length / 2 && side < kind.width / 2 + 1.5;
+        if (inWay) {
           const gap = ahead - kind.length / 2 - 2.2;
           want = Math.min(want, gap < 2 ? 0 : (gap - 2) * 0.8);
         }
+        // A jeep that just sits there gets driven round, as it would in town: wait a moment,
+        // check nothing is coming, pull out, pass slowly, pull back in.
+        let target = 0;
+        const near = ahead > -(kind.length / 2 + 4) && ahead < 30;
+        if (near && pSpeed < 1.5 && (inWay || v.shift !== 0)) {
+          v.held += dt;
+          if (v.held > 1.4) {
+            // The jeep's offset to the left of this vehicle's lane line.
+            const jl = ox * fz - oz * fx - v.shift;
+            const need = kind.width / 2 + 1.75;
+            const laneOff = seg.oneway !== 0 ? 0 : Math.max(0.35, Math.min(seg.halfWidth * 0.5, seg.halfWidth - kind.width / 2 - 0.15));
+            const right = need + jl, left = -(need - jl);
+            const maxRight = laneOff + seg.halfWidth - kind.width / 2 + 0.2, maxLeft = -(seg.halfWidth - laneOff - kind.width / 2 + 0.2);
+            const pick = right <= maxRight && (left < maxLeft || right <= -left) ? right : left >= maxLeft ? left : NaN;
+            let clear = !Number.isNaN(pick);
+            if (clear && pick > 0.6) {
+              // Pulling out toward the oncoming lane: only with nothing coming.
+              for (const o of this.vehicles) {
+                if (o === v || Math.cos(o.heading - v.heading) > 0) continue;
+                const oa = (o.x - v.x) * fx + (o.z - v.z) * fz;
+                if (oa > -4 && oa < 45 && Math.abs((o.x - v.x) * fz - (o.z - v.z) * fx) < seg.halfWidth * 2 + 2) clear = false;
+              }
+            }
+            // Once out, stay out until past; never start a pass that cannot be finished.
+            if (clear || Math.abs(v.shift) > 0.5) target = Number.isNaN(pick) ? v.shift : pick;
+          }
+        } else v.held = 0;
+        v.shift += Math.max(-1.6 * dt, Math.min(1.6 * dt, target - v.shift));
+        if (Math.abs(v.shift) < 0.01 && target === 0) v.shift = 0;
+        if (v.shift !== 0) want = Math.min(want, 4.5);
         // Bumped: sit still for a moment (and let the jeep sort itself out).
         if (dist < kind.length / 2 + 1.2 && Math.abs(ahead) < kind.length / 2 + 1.4 && side < kind.width / 2 + 1.1 && pSpeed > 1) v.wait = Math.max(v.wait, 2.5);
       }
@@ -334,6 +368,8 @@ export class Traffic {
         }
       }
       this.lane(v.seg, v.forward, v.d, kind.width / 2, lp);
+      lp.x -= lp.dz * v.shift;
+      lp.z += lp.dx * v.shift;
       v.tx = lp.x;
       v.tz = lp.z;
       // The body trails its lane point a little, which rounds off the corners.

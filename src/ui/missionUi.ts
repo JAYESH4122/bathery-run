@@ -85,7 +85,7 @@ export class MissionUi {
       <dt>Payasam delivered</dt><dd>${r.cargo}%</dd>
       <dt>Time</dt><dd>${mins}${r.late > 0 ? ` (${Math.ceil(r.late)} s late)` : ''}</dd>
       <dt>Fare</dt><dd>₹${r.fare}</dd>
-      <dt>Tip</dt><dd>₹${r.tip}</dd>`;
+      <dt>Tip</dt><dd>₹${r.tip}</dd>${bestLine(r)}`;
     this.talk.classList.remove('on');
     this.queue = [];
     const screen = $('end');
@@ -100,4 +100,28 @@ export class MissionUi {
     roam.onclick = close(onRoam);
     (r.stars > 0 ? roam : again).focus();
   }
+}
+
+const BEST_KEY = 'bathery.payasam.best';
+
+/** Remember the best delivery on this device and say how this one compares. */
+function bestLine(r: Result): string {
+  if (r.stars === 0) return '';
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  let best: { cargo: number; seconds: number } | null = null;
+  try {
+    best = JSON.parse(localStorage.getItem(BEST_KEY) ?? 'null');
+  } catch {
+    // Private browsing or a mangled value: carry on without a record.
+  }
+  const beaten = !best || r.cargo > best.cargo || (r.cargo === best.cargo && r.seconds < best.seconds);
+  if (beaten) {
+    try {
+      localStorage.setItem(BEST_KEY, JSON.stringify({ cargo: r.cargo, seconds: r.seconds }));
+    } catch {
+      // Not saved; nothing else depends on it.
+    }
+    return best ? `<dt>Your best</dt><dd>New best!</dd>` : '';
+  }
+  return `<dt>Your best</dt><dd>${best!.cargo}% in ${clock(best!.seconds)}</dd>`;
 }

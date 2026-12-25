@@ -256,3 +256,18 @@ at any pace, and lost most of the payasam at 55 km/h.
 - **Resetting or restarting clears traffic within 12 m** of where the jeep is
   set down.
 - **The tip is capped at ₹400.**
+
+### Second tuning pass
+
+- **Traffic drives round a jeep that sits in the lane.** After about a second
+  and a half behind a stationary jeep, a vehicle checks nothing is coming,
+  pulls out, passes at walking pace and pulls back in. On a road too narrow to
+  pass it still waits. This matters most while loading at the shop and the
+  hall, where a queue used to build. In the test, five vehicles pass a parked
+  jeep in four minutes with at least 0.9 m to spare.
+- **Spilled payasam is drawn as cream drops** thrown out of the sides of the
+  load bed, with gravity. The first version used the smoke sprite and could
+  not be seen.
+- **The result card remembers your best delivery** on this device (most
+  payasam, then quickest) and says when it is beaten. It gives a skilled
+  driver something to chase without tightening the rules for everyone else.

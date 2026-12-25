@@ -69,6 +69,35 @@ describe('traffic', () => {
     expect(closest).toBeGreaterThan(0.1);
   });
 
+  it('drives round a jeep left sitting in the lane', () => {
+    // Park in the left lane of a wide two-way road and count who gets past.
+    const { traffic, px: cx, pz: cz } = world(30);
+    const hit = land.roads.nearest(cx, cz, 400, 7)!;
+    const off = hit.seg.halfWidth * 0.5;
+    const px = hit.x + hit.dz * off, pz = hit.z - hit.dx * off;
+    const side = new Map<object, number>();
+    let passed = 0, closest = Infinity;
+    for (let t = 0; t < 240; t += 1 / 30) {
+      traffic.update(1 / 30, px, pz, 0);
+      for (const v of traffic.vehicles) {
+        const k = traffic.kinds[v.kind], fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
+        const along = (px - v.x) * fx + (pz - v.z) * fz;
+        const ahead = Math.abs(along) - k.length / 2 - 1.9;
+        const lat = Math.abs((px - v.x) * fz - (pz - v.z) * fx) - k.width / 2 - 0.85;
+        closest = Math.min(closest, Math.max(ahead, lat));
+        // Same direction as the jeep's lane, and it went from behind the jeep to in front of it.
+        if (fx * hit.dx + fz * hit.dz > 0.7 && Math.hypot(px - v.x, pz - v.z) < 40) {
+          const was = side.get(v);
+          if (was !== undefined && was > 0 && along < -6) passed++;
+          side.set(v, along < -6 ? -1 : along > 3 ? 1 : was ?? 0);
+        }
+      }
+    }
+    console.log(`passed the parked jeep: ${passed}, closest ${closest.toFixed(2)} m`);
+    expect(passed).toBeGreaterThan(2);
+    expect(closest).toBeGreaterThan(0.1);
+  });
+
   it('does not pile vehicles into each other', () => {
     const { traffic, px, pz } = world(30);
     let overlaps = 0, pairs = 0;

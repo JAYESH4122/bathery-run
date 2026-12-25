@@ -61,7 +61,7 @@ export class VehicleEffects {
           vData = data;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = data.x >= 1.0 ? 0.0 : scale * (0.5 + data.x * 1.9) / -mv.z;
+          gl_PointSize = data.x >= 1.0 ? 0.0 : scale * (data.y > 1.5 ? 0.3 : 0.5 + data.x * 1.9) / -mv.z;
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vData;
@@ -69,6 +69,8 @@ export class VehicleEffects {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           float a = smoothstep(1.0, 0.2, r) * (1.0 - vData.x) * (1.0 - vData.x) * 0.5;
           vec3 c = mix(vec3(0.93, 0.93, 0.95), vec3(0.62, 0.47, 0.33), vData.y);
+          // Kind 2 is payasam: small, solid, cream-coloured drops.
+          if (vData.y > 1.5) { a = smoothstep(1.0, 0.7, r) * smoothstep(1.0, 0.8, 1.0 - vData.x) * 0.95; c = vec3(0.99, 0.93, 0.74); }
           gl_FragColor = vec4(c, a);
         }`,
     });
@@ -88,16 +90,16 @@ export class VehicleEffects {
     const car = this.car;
     const p0 = car.body.translation(), v = car.body.linvel();
     const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
-    const n = Math.min(4, Math.ceil(amount * 4));
+    const n = 2 + Math.ceil(amount * 5);
     for (let i = 0; i < n; i++) {
-      if (Math.random() > 0.35 + amount) continue;
       const p = this.pHead;
       this.pHead = (this.pHead + 1) % MAX_PARTICLES;
-      const side = (Math.random() - 0.5) * 1.3;
-      this.pPos.set([p0.x - fx * 1.3 - fz * side, p0.y + 0.75, p0.z - fz * 1.3 + fx * side], p * 3);
-      this.pVel.set([v.x * 0.8 - fz * side * 2.5 + (Math.random() - 0.5), 1.6 + Math.random() * 1.4, v.z * 0.8 + fx * side * 2.5 + (Math.random() - 0.5)], p * 3);
-      this.pLife[p] = 0.25;
-      this.pData[p * 2 + 1] = 0.22;
+      // Out through the open sides and back of the load bed, below the canopy.
+      const side = (Math.random() < 0.5 ? -1 : 1) * (0.85 + Math.random() * 0.2), back = 0.7 + Math.random() * 1.2;
+      this.pPos.set([p0.x - fx * back - fz * side, p0.y + 0.35, p0.z - fz * back + fx * side], p * 3);
+      this.pVel.set([v.x * 0.9 - fz * side * 2.5 + (Math.random() - 0.5) * 1.5, 1.5 + Math.random() * 1.8, v.z * 0.9 + fx * side * 2.5 + (Math.random() - 0.5) * 1.5], p * 3);
+      this.pLife[p] = 0;
+      this.pData[p * 2 + 1] = 2;
     }
   }
 
@@ -163,7 +165,9 @@ export class VehicleEffects {
     }
     for (let p = 0; p < MAX_PARTICLES; p++) {
       if (this.pLife[p] >= 1) continue;
-      this.pLife[p] = Math.min(1, this.pLife[p] + dt / 1.1);
+      const drop = this.pData[p * 2 + 1] > 1.5;
+      this.pLife[p] = Math.min(1, this.pLife[p] + dt / (drop ? 0.8 : 1.1));
+      if (drop) this.pVel[p * 3 + 1] -= 9.8 * dt;
       this.pPos[p * 3] += this.pVel[p * 3] * dt;
       this.pPos[p * 3 + 1] += this.pVel[p * 3 + 1] * dt;
       this.pPos[p * 3 + 2] += this.pVel[p * 3 + 2] * dt;

@@ -1,9 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { Atmosphere, type WeatherKind } from './atmosphere/atmosphere';
+import { atmo, Atmosphere, type WeatherKind } from './atmosphere/atmosphere';
 import { Rain } from './atmosphere/rain';
 import { buildStreetLamps, setLightView, VehicleLights } from './atmosphere/lights';
+import { Ambience } from './audio/ambience';
 import { EngineAudio } from './audio/engineAudio';
+import { Mixer } from './audio/mixer';
+import { Music } from './audio/music';
+import { Sfx } from './audio/sfx';
 import { ChaseCamera } from './camera/chaseCamera';
 import { Perf } from './core/perf';
 import { Input } from './input/input';
@@ -29,6 +33,7 @@ import { Town } from './world/town';
 import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial';
 import { treeUniforms } from './world/vegetation';
 
+const WATER_DEEP = new THREE.Color(0x2f5b52);
 const PHYSICS_DT = 1 / 120;
 const MAX_STEPS = 8;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -68,7 +73,7 @@ async function boot() {
   const scene = new THREE.Scene();
   const env = buildEnvironment(scene, view.fog, view.shadowReach, view.shadowMap);
   // A misty early morning that clears as you set off, unless the address bar says otherwise.
-  const air = new Atmosphere(params.has('time') ? Number(params.get('time')) || 0 : 7.6);
+  const air = new Atmosphere(params.has('time') ? Number(params.get("time")) || 0 : 10.2);
   const askedWeather = params.get('weather') as WeatherKind | null;
   if (askedWeather && ['clear', 'mist', 'rain'].includes(askedWeather)) {
     air.mode = askedWeather;
@@ -105,7 +110,11 @@ async function boot() {
   const input = new Input($('touch'));
   const hud = new Hud(car, roads, input);
   hud.datum = land.datum;
-  const audio = new EngineAudio();
+  const mixer = new Mixer();
+  const audio = new EngineAudio(mixer);
+  const ambience = new Ambience(mixer);
+  const sfx = new Sfx(mixer);
+  const music = new Music(mixer);
 
   // ---- The job ----
   const graph = new RoadGraph(roads);
@@ -141,8 +150,14 @@ async function boot() {
   let minimap: Minimap | null = null;
   let goal: { x: number; z: number } | null = null;
   const mission = new PayasamRun(graph, {
-    say: (lines) => missionUi.say(lines),
-    objective: (text) => missionUi.objective(text),
+    say: (lines) => {
+      if (lines[0]?.phone) sfx.phone();
+      missionUi.say(lines);
+    },
+    objective: (text) => {
+      sfx.tick();
+      missionUi.objective(text);
+    },
     target: (t) => {
       goal = t;
       markers.target(t);
@@ -160,10 +175,11 @@ async function boot() {
       // Let the last moment land before the card comes up.
       setTimeout(() => {
         ending = true;
-        audio.suspend(true);
+        audio.hush = true;
+        sfx.sting(r.stars > 0);
         missionUi.showResult(r, () => restartJob(true), () => {
           ending = false;
-          audio.suspend(false);
+          audio.hush = false;
           last = performance.now();
           hud.toast('The town is yours. Pause to take the job again.', 4);
         });
@@ -174,7 +190,7 @@ async function boot() {
   /** Take the job again: from the very start, or (a retry) already loaded outside the shop. */
   function restartJob(fromShop = false) {
     ending = false;
-    audio.suspend(false);
+    audio.hush = false;
     mission.clear();
     traffic.clear();
     if (fromShop) {
@@ -191,6 +207,9 @@ async function boot() {
     last = performance.now();
   }
   const hinted = { spill: false, minute: false, late: false };
+  let lastPhase = 'idle';
+  const look = new THREE.Vector3();
+  air.onThunder = (delay) => ambience.thunder(delay);
   const perf = new Perf($('perf'), renderer);
   if (coarse) {
     input.device = 'touch';
@@ -267,7 +286,8 @@ async function boot() {
     if (!running) return;
     paused = p;
     $('pause').hidden = !p;
-    audio.suspend(p);
+    if (p) showSettings();
+    mixer.suspend(p);
     last = performance.now();
   }
 
@@ -282,7 +302,7 @@ async function boot() {
       hud.toast('Back on the road');
     }
     if (a === 'camera') hud.toast(`Camera: ${chase.nextMode()}`, 1.2);
-    if (a === 'mute') hud.toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 1.2);
+    if (a === 'mute') hud.toast(mixer.toggleMute() ? 'Sound off' : 'Sound on', 1.2);
     if (a === 'time') hud.toast(`Time: ${nextTime()}`, 1.4);
     if (a === 'weather') hud.toast(`Weather: ${air.cycleMode() === 'auto' ? 'as it comes' : air.mode}`, 1.4);
   });
@@ -375,6 +395,10 @@ async function boot() {
       }
       env.follow(renderPos, clock, air);
       water.material.uniforms.uTime.value = clock;
+      // Water shows the sky it is under.
+      water.material.uniforms.uSky.value.copy(atmo.uSky.value);
+      water.material.uniforms.uDeep.value.copy(WATER_DEEP).multiplyScalar(0.12 + 0.88 * air.day);
+      effects.setLight(0.22 + 0.78 * air.day);
       treeUniforms.uTime.value = clock;
       treeUniforms.uTreeCam.value.copy(chase.camera.position);
       // New ground is built a little at a time so a fast drive never stalls a frame.
@@ -404,6 +428,7 @@ async function boot() {
         const slosh = mission.cargo.slosh;
         if (slosh > 1) {
           effects.slop(Math.min(1, slosh - 1));
+          sfx.splash(Math.min(1, slosh - 1));
           if (!hinted.spill) {
             hinted.spill = true;
             hud.toast("It's going over the side! Ease off: brake early, turn gently.", 4);
@@ -422,7 +447,24 @@ async function boot() {
         missionUi.update(dt, mission, goal ? Math.hypot(goal.x - renderPos.x, goal.z - renderPos.z) : null);
         minimap?.update(renderPos.x, renderPos.z, car.heading, traffic.dots, traffic.vehicles.length);
         hud.update(dt);
+        audio.wet = air.wet;
         audio.update(car);
+        // Horns: placed left or right of the camera, quieter with distance.
+        for (const h of traffic.honks) {
+          const dx = h.x - chase.camera.position.x, dz = h.z - chase.camera.position.z, d = Math.hypot(dx, dz) || 1;
+          chase.camera.getWorldDirection(look);
+          sfx.horn(h.kind, (dx * -look.z + dz * look.x) / d, d);
+        }
+        traffic.honks.length = 0;
+        if (mission.phase !== lastPhase) {
+          if (mission.phase === 'loading' || mission.phase === 'unloading' || (lastPhase === 'loading' && mission.phase === 'deliver')) sfx.thunk();
+          lastPhase = mission.phase;
+        }
+        let near = 0;
+        for (const v of traffic.vehicles) near += (v.speed / 12) / (1 + ((v.x - renderPos.x) ** 2 + (v.z - renderPos.z) ** 2) / 90);
+        ambience.update(dt, { rain: air.rain, day: air.day, night: air.night, wet: air.wet, town: urban(renderPos.x, renderPos.z) ? 1 : 0, traffic: near });
+        music.level = ending ? 0.7 : 1;
+        music.update({ night: air.night, rain: air.rain, urgency: mission.carrying ? (mission.timeLeft < 60 ? 2 : 1) : 0 });
       }
     }
     renderer.render(scene, chase.camera);
@@ -466,7 +508,11 @@ async function boot() {
     hud.show();
     $('touch').hidden = input.device !== 'touch';
     document.body.classList.toggle('touch', input.device === 'touch');
-    audio.start();
+    if (mixer.start()) {
+      audio.start();
+      ambience.start();
+      music.start();
+    }
     chase.snap();
     minimap = new Minimap($<HTMLCanvasElement>('minimap'), land);
     traffic.populate(curPos.x, curPos.z);
@@ -486,6 +532,32 @@ async function boot() {
   $('creditsBack').addEventListener('click', () => {
     $('credits').hidden = true;
     creditsFrom.hidden = false;
+  });
+  // Pause menu settings.
+  const volSound = $<HTMLInputElement>('volSound'), volMusic = $<HTMLInputElement>('volMusic');
+  const showSettings = () => {
+    volSound.value = String(Math.round(mixer.volume.sound * 100));
+    volMusic.value = String(Math.round(mixer.volume.music * 100));
+    $('setTime').textContent = air.clock;
+    $('setWeather').textContent = air.mode === 'auto' ? 'As it comes' : air.mode;
+  };
+  volSound.addEventListener('input', () => mixer.setVolume('sound', Number(volSound.value) / 100));
+  volMusic.addEventListener('input', () => mixer.setVolume('music', Number(volMusic.value) / 100));
+  const refresh = () => {
+    // The world is frozen while paused: nudge one frame through so the change can be seen.
+    air.update(0);
+    env.follow(renderPos, clock, air);
+    renderer.render(scene, chase.camera);
+    showSettings();
+  };
+  $('setTime').addEventListener('click', () => {
+    nextTime();
+    refresh();
+  });
+  $('setWeather').addEventListener('click', () => {
+    air.cycleMode();
+    if (air.mode !== 'auto') air.setWeather(air.mode, true);
+    refresh();
   });
   $('resumeBtn').addEventListener('click', () => setPaused(false));
   $('restartJob').addEventListener('click', () => {

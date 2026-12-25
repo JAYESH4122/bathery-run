@@ -1,12 +1,12 @@
 import type { Vehicle } from '../vehicle/vehicle';
+import type { Mixer } from './mixer';
 
 /**
- * Placeholder synthesised audio (replaced by real recordings in milestone 5):
- * a diesel-ish engine note that follows rpm and load, tyre squeal from skid, wind from speed.
- * It exists now because handling can't be judged in silence.
+ * The jeep, synthesised: a diesel-ish engine note that follows rpm and load,
+ * tyre squeal from skid, wind from speed, rumble off the tarmac and hiss on a wet road.
  */
 export class EngineAudio {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
   private master!: GainNode;
   private oscA!: OscillatorNode;
   private oscB!: OscillatorNode;
@@ -17,20 +17,21 @@ export class EngineAudio {
   private squealFilter!: BiquadFilterNode;
   private windGain!: GainNode;
   private rumbleGain!: GainNode;
-  muted = false;
+  private hissGain!: GainNode;
+  /** 0..1 from the weather: tyres hiss on a wet road and squeal less. */
+  wet = 0;
+  /** True while the result card is up: the jeep falls silent, the world does not. */
+  hush = false;
 
-  /** Must be called from a user gesture. */
+  constructor(private readonly mixer: Mixer) {}
+
+  /** Call once the mixer has started. */
   start() {
-    if (this.ctx) {
-      void this.ctx.resume();
-      return;
-    }
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = (this.ctx = new Ctx());
+    if (this.ctx || !this.mixer.ready) return;
+    const ctx = (this.ctx = this.mixer.ctx);
     this.master = ctx.createGain();
-    this.master.gain.value = 0.5;
-    this.master.connect(ctx.destination);
+    this.master.gain.value = 0.55;
+    this.master.connect(this.mixer.sfx);
 
     this.engineFilter = ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
@@ -51,15 +52,7 @@ export class EngineAudio {
     this.oscB = osc('square', 0.22);
     this.oscSub = osc('triangle', 0.7);
 
-    // Shared noise source for squeal, wind and gravel rumble.
-    const len = ctx.sampleRate * 2;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    noise.loop = true;
-    noise.start();
+    const noise = this.mixer.noiseSource();
     const band = (type: BiquadFilterType, freq: number, q: number) => {
       const f = ctx.createBiquadFilter();
       f.type = type;
@@ -73,16 +66,7 @@ export class EngineAudio {
     [this.squealFilter, this.squealGain] = band('bandpass', 1100, 7);
     [, this.windGain] = band('highpass', 900, 0.5);
     [, this.rumbleGain] = band('lowpass', 220, 0.7);
-  }
-
-  toggleMute() {
-    this.muted = !this.muted;
-    return this.muted;
-  }
-
-  suspend(paused: boolean) {
-    if (!this.ctx) return;
-    void (paused ? this.ctx.suspend() : this.ctx.resume());
+    [, this.hissGain] = band('highpass', 3200, 0.4);
   }
 
   update(car: Vehicle) {
@@ -90,7 +74,7 @@ export class EngineAudio {
     if (!ctx) return;
     const t = ctx.currentTime;
     const set = (p: AudioParam, v: number, tc = 0.04) => p.setTargetAtTime(v, t, tc);
-    set(this.master.gain, this.muted ? 0 : 0.5, 0.05);
+    set(this.master.gain, this.hush ? 0 : 0.55, 0.25);
 
     // Four-cylinder firing frequency: two pulses per rev.
     const f = (car.rpm / 60) * 2;
@@ -107,7 +91,8 @@ export class EngineAudio {
       if (w.surface.kind === 'asphalt') skid = Math.max(skid, w.skid);
       else rough = Math.max(rough, w.surface.bump * 20 + w.skid * 0.5);
     }
-    set(this.squealGain.gain, Math.min(1, Math.max(0, skid - 0.2)) * 0.22, 0.06);
+    set(this.squealGain.gain, Math.min(1, Math.max(0, skid - 0.2)) * 0.22 * (1 - 0.7 * this.wet), 0.06);
+    set(this.hissGain.gain, this.wet * Math.min(1, car.speed / 22) * 0.09 + this.wet * Math.min(1, skid) * 0.08, 0.15);
     set(this.squealFilter.frequency, 900 + Math.min(1, car.speed / 30) * 500);
     const sp = Math.min(1, car.speed / 35);
     set(this.windGain.gain, sp * sp * 0.1, 0.2);

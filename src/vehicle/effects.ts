@@ -56,7 +56,7 @@ export class VehicleEffects {
     const pMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { scale: { value: 600 } },
+      uniforms: { scale: { value: 600 }, uLight: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute vec2 data; uniform float scale; varying vec2 vData;
         void main() {
@@ -66,14 +66,14 @@ export class VehicleEffects {
           gl_PointSize = data.x >= 1.0 ? 0.0 : scale * (data.y > 1.5 ? 0.3 : 0.5 + data.x * 1.9) / -mv.z;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vData;
+        varying vec2 vData; uniform float uLight;
         void main() {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           float a = smoothstep(1.0, 0.2, r) * (1.0 - vData.x) * (1.0 - vData.x) * 0.5;
           vec3 c = mix(vec3(0.93, 0.93, 0.95), vec3(0.62, 0.47, 0.33), vData.y);
           // Kind 2 is payasam: small, solid, cream-coloured drops.
           if (vData.y > 1.5) { a = smoothstep(1.0, 0.7, r) * smoothstep(1.0, 0.8, 1.0 - vData.x) * 0.95; c = vec3(0.99, 0.93, 0.74); }
-          gl_FragColor = vec4(c, a);
+          gl_FragColor = vec4(c * uLight, a);
         }`,
     });
     const points = new THREE.Points(this.pGeo, pMat);
@@ -82,6 +82,11 @@ export class VehicleEffects {
     this.pMat = pMat;
   }
   private readonly pMat: THREE.ShaderMaterial;
+
+  /** `light` 0..1: smoke and dust are only as bright as the day. */
+  setLight(light: number) {
+    this.pMat.uniforms.uLight.value = light;
+  }
 
   setViewport(heightPx: number, fovDeg: number) {
     this.pMat.uniforms.scale.value = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));

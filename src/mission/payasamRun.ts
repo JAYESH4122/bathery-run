@@ -181,7 +181,7 @@ export class PayasamRun {
     this.phase = 'toPickup';
     this.host.say([
       { who: 'Ammini chechi', text: "Hello! You're the new jeep driver, alle? Thank God. I need you this minute.", seconds: 4.5 },
-      { who: 'Ammini chechi', text: "Kunjappan's catering van died this morning. Three urulis of payasam are sitting in my shop, and the wedding lunch at Souparnika Hall is at one o'clock.", seconds: 7 },
+      { who: 'Ammini chechi', text: "Kunjappan's catering van died this morning. Three urulis of payasam are sitting in my shop, and the wedding feast at Souparnika Hall is about to begin.", seconds: 7 },
       { who: 'Ammini chechi', text: 'Come to Ammini Stores on Kaipancheri Road. Follow the line on your map.', seconds: 5 },
     ]);
     this.host.objective('Drive to Ammini Stores');
@@ -273,7 +273,7 @@ export class PayasamRun {
     this.host.tree({ x: hit.x, z: hit.z, dx: hit.dx, dz: hit.dz, halfWidth: hit.seg.halfWidth });
     this.host.say([
       { who: 'Ammini chechi', text: 'Three urulis, no lids. Drive as if your grandmother were sitting in the back. Brake early, turn softly.', seconds: 6 },
-      { who: 'Ammini chechi', text: 'Souparnika Hall, top of Kuppady Road. Lunch is at one. Go, go!', seconds: 4.5 },
+      { who: 'Ammini chechi', text: 'Souparnika Hall, top of Kuppady Road. They are laying the leaves already. Go, go!', seconds: 4.5 },
     ]);
     this.host.objective('Deliver the payasam to Souparnika Hall');
     this.host.target({ ...this.hall, label: PLACES.hall.label });

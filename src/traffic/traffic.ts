@@ -32,6 +32,8 @@ interface Vehicle {
   /** Seconds held up behind the jeep, and how far (m, to the right) it has pulled out to get round. */
   held: number;
   shift: number;
+  /** Seconds until this driver leans on the horn again. */
+  honkIn: number;
   /** Stop (index into the segment's stop list) served most recently, so a bus doesn't stop twice. */
   lastStop: number;
   body: RAPIER.RigidBody | null;
@@ -178,7 +180,7 @@ export class Traffic {
       x: this.lp.x, y: this.land.roadSurfaceAt(this.lp.x, this.lp.z), z: this.lp.z,
       heading: Math.atan2(this.lp.dx, -this.lp.dz), pitch: 0,
       tint: new THREE.Color(k.tints[Math.floor(this.rnd() * k.tints.length)]),
-      wait: 0, yielding: 0, held: 0, shift: 0, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
+      wait: 0, yielding: 0, held: 0, shift: 0, honkIn: 0.5 + this.rnd() * 1.1, lastStop: -1, body: null, tx: this.lp.x, tz: this.lp.z,
     });
   }
 
@@ -195,6 +197,9 @@ export class Traffic {
   clear() {
     for (let i = this.vehicles.length - 1; i >= 0; i--) this.retire(i);
   }
+  /** Horns sounded since the list was last emptied: where, and what kind of vehicle. */
+  readonly honks: { x: number; z: number; kind: number }[] = [];
+
   /** Make room: retire anything within `radius` of a point (the jeep is about to be set down there). */
   clearAround(x: number, z: number, radius: number) {
     for (let i = this.vehicles.length - 1; i >= 0; i--) if (Math.hypot(this.vehicles[i].x - x, this.vehicles[i].z - z) < radius) this.retire(i);
@@ -301,6 +306,11 @@ export class Traffic {
         const near = ahead > -(kind.length / 2 + 4) && ahead < 30;
         if (near && pSpeed < 1.5 && (inWay || v.shift !== 0)) {
           v.held += dt;
+          // Held up: a horn, then another if nothing changes.
+          if (inWay && (v.honkIn -= dt) <= 0) {
+            v.honkIn = 3.5 + this.rnd() * 5;
+            this.honks.push({ x: v.x, z: v.z, kind: v.kind });
+          }
           if (v.held > 1.4) {
             // The jeep's offset to the left of this vehicle's lane line.
             const jl = ox * fz - oz * fx - v.shift;
@@ -321,12 +331,18 @@ export class Traffic {
             // Once out, stay out until past; never start a pass that cannot be finished.
             if (clear || Math.abs(v.shift) > 0.5) target = Number.isNaN(pick) ? v.shift : pick;
           }
-        } else v.held = 0;
+        } else {
+          v.held = 0;
+          v.honkIn = 0.5 + this.rnd() * 1.1;
+        }
         v.shift += Math.max(-1.6 * dt, Math.min(1.6 * dt, target - v.shift));
         if (Math.abs(v.shift) < 0.01 && target === 0) v.shift = 0;
         if (v.shift !== 0) want = Math.min(want, 4.5);
         // Bumped: sit still for a moment (and let the jeep sort itself out).
-        if (dist < kind.length / 2 + 1.2 && Math.abs(ahead) < kind.length / 2 + 1.4 && side < kind.width / 2 + 1.1 && pSpeed > 1) v.wait = Math.max(v.wait, 2.5);
+        if (dist < kind.length / 2 + 1.2 && Math.abs(ahead) < kind.length / 2 + 1.4 && side < kind.width / 2 + 1.1 && pSpeed > 1) {
+          if (v.wait <= 0) this.honks.push({ x: v.x, z: v.z, kind: v.kind });
+          v.wait = Math.max(v.wait, 2.5);
+        }
       }
       // Buses pull up at stops.
       if (v.kind === 2) {

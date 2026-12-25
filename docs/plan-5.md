@@ -53,3 +53,10 @@ Unit tests for the clock, sun path, weather blending and the music's note
 choice. Browser screenshots at dawn, noon, dusk and night, in clear, mist and
 rain. Offline renders of the audio for level checks. Draw calls and triangle
 counts before and after.
+
+## Outcome
+
+Built as planned, in the planned order. 54 tests pass, including the mission
+won on a wet road by both scripted drivers. Sound was checked by rendering it
+offline (levels, no clipping) but has not been heard by anyone. Frame rate on
+a real GPU is still unmeasured. See `docs/decisions.md`.

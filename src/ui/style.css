@@ -175,3 +175,11 @@ body.touch .clock { font-size: 22px; }
 body.touch .talk { bottom: auto; top: max(10px, env(safe-area-inset-top)); left: calc(50% - 34px); width: min(520px, calc(100vw - 390px)); font-size: 13.5px; padding: 8px 12px; }
 @media (max-width: 760px) { .job { max-width: calc(100vw - 210px); left: auto; right: 12px; transform: none; min-width: 0; } }
 @media (prefers-reduced-motion: reduce) { .pot, .talk { transition: none; } }
+
+/* Pause menu settings */
+.settings { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; margin: 16px 0 10px; text-align: left; font-weight: 600; font-size: 14px; }
+.settings input[type='range'] { width: 100%; accent-color: var(--forest, #1f3b2d); min-height: 28px; }
+.chip { border: 2px solid rgba(31, 59, 45, 0.35); border-radius: 999px; background: none; padding: 7px 14px; font-weight: 700; color: inherit; min-height: 40px; }
+#setWeather { text-transform: capitalize; }
+.chip:hover { background: rgba(31, 59, 45, 0.08); }
+.chip:focus-visible, .settings input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }

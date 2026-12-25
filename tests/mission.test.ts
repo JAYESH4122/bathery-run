@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PEDAL_RAMP } from '../src/input/ramp';
+import { setWetness } from '../src/vehicle/config';
 import { Cargo, PayasamRun, PLACES, RULES, type Line, type MissionHost, type Result } from '../src/mission/payasamRun';
 import { RoadGraph, type Route } from '../src/world/routing';
 import { DT, makeWorld } from './world';
@@ -144,6 +145,19 @@ describe('The Payasam Run', () => {
     expect(r.cargo).toBeLessThan(75);
     expect(r.ending).not.toBe('great');
   }, 120_000);
+
+  it('can still be won in the rain, on a wet road', () => {
+    setWetness(1);
+    try {
+      const smooth = play(48).result!, keys = play(45, { keys: true }).result!;
+      console.log(`wet road: smooth ${smooth.ending} ${smooth.cargo}% ${smooth.seconds.toFixed(0)} s; keyboard ${keys.ending} ${keys.cargo}% ${keys.seconds.toFixed(0)} s`);
+      expect(smooth.ending).toBe('great');
+      expect(['great', 'enough']).toContain(keys.ending);
+      expect(keys.cargo).toBeGreaterThan(60);
+    } finally {
+      setWetness(0);
+    }
+  }, 240_000);
 
   it('spills when thrashed', () => {
     const run = play(80, { rough: true });

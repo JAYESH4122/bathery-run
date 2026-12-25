@@ -93,7 +93,10 @@ describe('traffic', () => {
         }
       }
     }
-    console.log(`passed the parked jeep: ${passed}, closest ${closest.toFixed(2)} m`);
+    console.log(`passed the parked jeep: ${passed}, closest ${closest.toFixed(2)} m, horns ${traffic.honks.length}`);
+    // Being in the way earns a horn or two, not a chorus.
+    expect(traffic.honks.length).toBeGreaterThan(1);
+    expect(traffic.honks.length).toBeLessThan(40);
     expect(passed).toBeGreaterThan(2);
     expect(closest).toBeGreaterThan(0.1);
   });

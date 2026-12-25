@@ -65,6 +65,7 @@
               <dt>A / D or ← / →</dt><dd>Steer</dd>
               <dt>Space</dt><dd>Handbrake</dd>
               <dt>R · C · M</dt><dd>Reset, camera, mute</dd>
+              <dt>T · Y</dt><dd>Time of day, weather</dd>
               <dt>P or Esc · F3</dt><dd>Pause, frame-time readout</dd>
             </dl>
           </div>
@@ -121,8 +122,10 @@
         <p>Road names and public landmark names are real. Every shop, person and brand in the game is fictional.</p>
         <h2>Software</h2>
         <p>three.js (MIT) · Rapier physics by Dimforge (Apache-2.0) · Vite (MIT) · lil-gui (MIT)</p>
+        <h2>Sound and music</h2>
+        <p>All sound and music is synthesised by the game as it runs. The music is original and generated note by note; no recordings or existing compositions are used.</p>
         <h2>Game</h2>
-        <p>A love letter to Sulthan Bathery. Jeep, sound and art in this build are placeholders.</p>
+        <p>A love letter to Sulthan Bathery. Jeep and art in this build are placeholders.</p>
         <button id="creditsBack" class="primary">Back</button>
       </div>
     </div>
@@ -143,6 +146,12 @@
       <div class="panel narrow">
         <h1 class="small">Paused</h1>
         <button id="resumeBtn" class="primary">Resume</button>
+        <div class="settings">
+          <label for="volSound">Sound</label><input id="volSound" type="range" min="0" max="100" step="5" />
+          <label for="volMusic">Music</label><input id="volMusic" type="range" min="0" max="100" step="5" />
+          <span>Time</span><button id="setTime" class="chip">8:00 am</button>
+          <span>Weather</span><button id="setWeather" class="chip">As it comes</button>
+        </div>
         <button id="restartJob" class="link">Restart the job</button>
         <button id="pauseCredits" class="link">Credits</button>
       </div>

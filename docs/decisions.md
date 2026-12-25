@@ -271,3 +271,64 @@ at any pace, and lost most of the payasam at 55 km/h.
 - **The result card remembers your best delivery** on this device (most
   payasam, then quickest) and says when it is beaten. It gives a skilled
   driver something to chase without tightening the rules for everyone else.
+
+## Milestone 5: atmosphere
+
+- **One object owns the hour and the weather** (`Atmosphere`), with no scene
+  or DOM in it, so it is tested on its own. Everything else reads from it:
+  sky, sun and moon, fog, lamps, rain, grip, ambience, music.
+- **A day takes 24 minutes; the game opens at 10:12 am in mist that clears.**
+  Mist is the Wayanad signature, so it is the first thing seen, and it lifts
+  within the first minute or two so it never hides the first drive.
+- **The mission no longer names an hour.** "Lunch is at one" could not be true
+  at every time of day, so Ammini chechi now says the feast is about to begin
+  and that they are laying the leaves.
+- **Weather drifts on its own**: clear spells, mist (likelier around dawn and
+  after dark) and showers, each lasting two and a half to five and a half
+  minutes. Cloud builds before rain starts; roads wet in about twenty seconds
+  and take about two minutes to dry.
+- **The sun's path is tilted to 24°, not the real 11.7°**, so there is still a
+  shadow to see at noon.
+- **Night is a deep blue, not black.** The moon and sky keep enough light to
+  drive by without headlights, because a game you cannot see is not
+  atmosphere.
+- **Only one real light: the jeep's headlamps** (a spotlight, no shadow).
+  Street lamps (about a thousand, on every third pole) and traffic headlamps are
+  a glow sprite plus an additive pool painted on the ground. Lit windows, shop
+  fronts and signboards are drawn by the existing facade shader. Total cost:
+  seven draw calls.
+- **Rain is 4,200 streaks in a box round the camera** (1,600 on the low
+  preset), positioned entirely in the vertex shader. It slants with a gusting
+  wind and with the jeep's own speed.
+- **Wet roads are darker, mirror the sky at a low angle, and puddle.**
+  Asphalt loses 10 % of its grip when soaked; dirt 16 %; open ground 14 %.
+  Both scripted drivers still win the mission on a wet road (99 % and 93 %
+  of the payasam delivered).
+- **Lightning is a flash in the sky and ambient light, then thunder** delayed
+  by its distance. No bolt is drawn.
+- **All sound is synthesised in the browser. No recordings.** This keeps the
+  download unchanged and removes every licensing question. The cost is
+  realism: the engine in particular sounds like a synthesiser's idea of a
+  diesel. If that is not good enough, the fix is licensed recordings, and
+  choosing sources is the owner's decision.
+- **Ambience**: rain in three bands plus drops on the canvas top, thunder,
+  small birds and a koel by day (busiest at first light), crickets at night,
+  frogs when it is wet, a low hum when traffic is near.
+- **Horns come from being in the way**: a vehicle held up behind the jeep
+  sounds its horn once before pulling out, and again if still stuck. Autos
+  peep, buses blare, cars beep. Placed left or right by where they are.
+- **Music is generated note by note**, not composed and recorded: a drone, a
+  plucked string (Karplus-Strong), a flute-like voice that answers it, and
+  soft hand-drum strokes when there is a job on. Five-note scales: a bright
+  one by day, a darker one at night and in rain. It gets faster and busier
+  in the last minute. It quotes no existing song or composition.
+- **The composer is separate from the synthesiser**, so its rules (stay in
+  the scale, come home at the end of an answering phrase, bring the drum in
+  for the mission) are unit tested.
+- **Levels were set by measurement**: each bus rendered offline. Music sits
+  around -25 dBFS RMS, heavy rain around -28, everything together peaks at
+  -3.6 with no clipping. A limiter on the master catches coincidences.
+- **The result card no longer stops the sound**: the jeep goes quiet, the
+  world and the music carry on, and a short figure marks the ending.
+- **Sound and music volume, time and weather are in the pause menu**; volumes
+  are remembered on the device.

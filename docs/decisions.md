@@ -62,3 +62,6 @@ Newest at the bottom. One line of what, one of why.
   shadows; matters for the phone target.
 - **Dynamic resolution.** Pixel ratio steps down when frames exceed 21 ms and
   back up when under 12 ms, so weak GPUs trade sharpness for frame rate.
+- **Moved to its own repository (JAYESH4122/bathery-run).** The game started in
+  `bathery-run/` inside the portfolio repo; its history was carried over with
+  `git subtree split`, and the game now sits at the repo root.

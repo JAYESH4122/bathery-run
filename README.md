@@ -7,7 +7,6 @@ ground, no buildings).
 ## Run it
 
 ```bash
-cd bathery-run
 npm install
 npm run dev        # then open the URL it prints
 ```

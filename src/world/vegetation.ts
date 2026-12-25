@@ -194,6 +194,7 @@ export function growTile(land: Land, tx: number, tz: number, size: number, densi
       else if (p < zone.broadleaf + zone.palm) kind = 'palm';
       else if (p < zone.broadleaf + zone.palm + zone.shrub) kind = 'shrub';
       else continue;
+      if (land.blocked?.(x, z)) continue;
       const y = land.groundAt(x, z);
       // Nothing grows on the road, its verge, or in the water.
       if (land.lastRoadEdge < (kind === 'shrub' ? 1.6 : 2.6) || land.lastWaterT < 0.55) continue;

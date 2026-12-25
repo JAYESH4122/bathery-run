@@ -13,7 +13,9 @@
     "world:terrain": "tsx scripts/build-terrain.ts",
     "world:land": "tsx scripts/build-land.ts",
     "world:roads": "tsx scripts/build-roads.ts",
-    "world:build": "npm run world:terrain && npm run world:land && npm run world:roads",
+    "world:buildings": "tsx scripts/build-buildings.ts",
+    "world:build": "npm run world:terrain && npm run world:land && npm run world:roads && npm run world:buildings",
+    "world:fetch:buildings": "python3 scripts/fetch-overture-buildings.py",
     "world": "npm run world:fetch && npm run world:build",
     "world:fetch:terrain": "python3 scripts/fetch-terrain.py",
     "world:fetch:land": "python3 scripts/fetch-overture-land.py",
@@ -22,6 +24,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/noto-sans-malayalam": "^5.3.1",
     "lil-gui": "^0.21.0",
     "three": "^0.188.0"
   },

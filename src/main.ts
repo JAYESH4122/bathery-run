@@ -14,6 +14,8 @@ import { Land } from './world/land';
 import { buildRoadMeshes } from './world/roadMesh';
 import { RoadNetwork } from './world/roads';
 import { Terrain } from './world/terrain';
+import { Town } from './world/town';
+import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial';
 import { treeUniforms } from './world/vegetation';
 
 const PHYSICS_DT = 1 / 120;
@@ -42,6 +44,8 @@ async function boot() {
 
   const [, roads] = await Promise.all([RAPIER.init(), RoadNetwork.load('./world/roads.json')]);
   const land = await Land.load('./world/', roads);
+  const [town, signs] = await Promise.all([Town.load('./world/', land), buildSignAtlas(low ? 512 : 1024)]);
+  land.blocked = (x, z) => town.inside(x, z, 1.2);
 
   // ---- Physics world: the ground arrives tile by tile from the terrain ----
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -52,7 +56,7 @@ async function boot() {
   // ---- Scene ----
   const scene = new THREE.Scene();
   const env = buildEnvironment(scene, view.fog, view.shadowReach, view.shadowMap);
-  const terrain = new Terrain(land, RAPIER, world, view);
+  const terrain = new Terrain(land, RAPIER, world, { ...view, town: { source: town, material: townMaterial(signs), wires: wireMaterial() } });
   scene.add(terrain.group);
   // Roads and water are drawn on the fine terrain only, and dissolve before it runs out.
   const fade = { value: new THREE.Vector2(view.radius - 200, view.radius - 100) };
@@ -316,10 +320,10 @@ async function boot() {
 
   // Hook for automated checks and replays.
   (window as unknown as Record<string, unknown>).__bathery = {
-    car, input, perf, roads, land, terrain, renderer, scene, start, chase, setDown, debug,
+    car, input, perf, roads, land, terrain, town, renderer, scene, start, chase, setDown, debug,
     info: () => ({
       ...perf.stats(), roadTriangles: roadMeshes.triangles, waterTriangles: water.triangles, segs: roads.segs.length,
-      tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs,
+      tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs, townTriangles: terrain.townTriangles, buildings: terrain.buildings,
     }),
   };
   if (params.has('autostart')) start();

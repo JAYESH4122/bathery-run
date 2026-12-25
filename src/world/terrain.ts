@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { TERRAIN_CELL, type Land } from './land';
+import type { Town } from './town';
 import { growTile, treeMaterial, treeUniforms, type Trunk } from './vegetation';
 
 export const TILE = 128;
@@ -19,6 +20,8 @@ export interface TerrainOptions {
   treeRadius: number;
   /** 1 = full vegetation density. */
   treeDensity: number;
+  /** The town to grow on each tile, with the materials to draw it. */
+  town?: { source: Town; material: THREE.Material; wires: THREE.Material };
 }
 
 interface Tile {
@@ -31,6 +34,11 @@ interface Tile {
   treesBuilt: boolean;
   trunks: Trunk[];
   colliders: RAPIER.Collider[];
+  town: THREE.Mesh | null;
+  wires: THREE.LineSegments | null;
+  townSolid: { vertices: Float32Array; indices: Uint32Array } | null;
+  townTriangles: number;
+  buildings: number;
 }
 
 interface Block {
@@ -109,6 +117,8 @@ export class Terrain {
   lastBuildMs = 0;
   worstBuildMs = 0;
   treeTriangles = 0;
+  townTriangles = 0;
+  buildings = 0;
 
   constructor(
     private readonly land: Land,
@@ -302,7 +312,27 @@ export class Terrain {
     mesh.updateMatrix();
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    const tile: Tile = { tx, tz, mesh, heights, trees: null, treesBuilt: false, trunks: [], colliders: [] };
+    const tile: Tile = { tx, tz, mesh, heights, trees: null, treesBuilt: false, trunks: [], colliders: [], town: null, wires: null, townSolid: null, townTriangles: 0, buildings: 0 };
+    const town = this.opts.town;
+    const grown = town?.source.buildTile(tx, tz);
+    if (town && grown) {
+      const place = <T extends THREE.Object3D>(o: T) => {
+        o.position.set(ox, 0, oz);
+        o.matrixAutoUpdate = false;
+        o.updateMatrix();
+        this.group.add(o);
+        return o;
+      };
+      tile.town = place(new THREE.Mesh(grown.geometry, town.material));
+      tile.town.castShadow = true;
+      tile.town.receiveShadow = true;
+      if (grown.wires) tile.wires = place(new THREE.LineSegments(grown.wires, town.wires));
+      tile.townSolid = grown.solid;
+      tile.townTriangles = grown.triangles;
+      tile.buildings = grown.buildings;
+      this.townTriangles += grown.triangles;
+      this.buildings += grown.buildings;
+    }
     this.tiles.set(tkey(tx, tz), tile);
     this.markBlock(tx, tz);
     return tile;
@@ -332,6 +362,16 @@ export class Terrain {
       this.treeTriangles -= tile.trees.geometry.attributes.position.count / 3;
       tile.trees.geometry.dispose();
     }
+    if (tile.town) {
+      this.group.remove(tile.town);
+      tile.town.geometry.dispose();
+      this.townTriangles -= tile.townTriangles;
+      this.buildings -= tile.buildings;
+    }
+    if (tile.wires) {
+      this.group.remove(tile.wires);
+      tile.wires.geometry.dispose();
+    }
     this.setSolid(tile, false);
     this.tiles.delete(tkey(tile.tx, tile.tz));
     this.markBlock(tile.tx, tile.tz);
@@ -358,6 +398,14 @@ export class Terrain {
       .setTranslation(tile.tx * TILE + TILE / 2, 0, tile.tz * TILE + TILE / 2)
       .setFriction(0.6);
     tile.colliders.push(this.world.createCollider(desc));
+    if (tile.townSolid) {
+      // Walls, poles and shelters: one triangle mesh per tile.
+      const walls = this.rapier.ColliderDesc.trimesh(tile.townSolid.vertices, tile.townSolid.indices)
+        .setTranslation(tile.tx * TILE, 0, tile.tz * TILE)
+        .setFriction(0.35)
+        .setRestitution(0.05);
+      tile.colliders.push(this.world.createCollider(walls));
+    }
     this.addTrunkColliders(tile);
   }
 

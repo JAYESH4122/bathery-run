@@ -28,6 +28,8 @@ export function valueNoise(x: number, z: number, size: number) {
 
 /** Spacing of the fine terrain mesh, metres. Fine enough to hold a road bench. */
 export const TERRAIN_CELL = 4;
+const URBAN = ZONES.findIndex((z) => z.id === 'urban');
+const TOWN_GREEN = new THREE.Color(0x6c8a44);
 
 const LATERITE = new THREE.Color(0xa5673f);
 const WET = new THREE.Color(0x4d4a33);
@@ -39,6 +41,8 @@ const ZONE_COLOURS = ZONES.map((z) => new THREE.Color(z.ground));
  */
 export class Land {
   readonly datum: number;
+  /** Set once the town is loaded: true where a building stands, so nothing grows through a roof. */
+  blocked?: (x: number, z: number) => boolean;
   private readonly zoneGrid: Uint8Array;
   private readonly rc: Carve = { t: 1, y: 0, edge: 1e9 };
   private readonly wc: WaterCarve = { t: 1, y: 0, depth: 0 };
@@ -179,12 +183,16 @@ export class Land {
    */
   colourAt(x: number, z: number, slope: number, roadEdge: number, waterT: number, out: THREE.Color): THREE.Color {
     // Blend four taps so zone borders are soft.
-    let r = 0, g = 0, b = 0;
+    let r = 0, g = 0, b = 0, urban = 0;
     for (let k = 0; k < 4; k++) {
-      const c = ZONE_COLOURS[this.zoneSoft(x + (k & 1 ? 9 : -9), z + (k & 2 ? 9 : -9))];
+      const zone = this.zoneSoft(x + (k & 1 ? 9 : -9), z + (k & 2 ? 9 : -9));
+      const c = ZONE_COLOURS[zone];
       r += c.r; g += c.g; b += c.b;
+      if (zone === URBAN) urban += 0.25;
     }
     out.setRGB(r / 4, g / 4, b / 4);
+    // Town ground is not one colour: swept earth yards with weedy, grassy plots between.
+    if (urban > 0) out.lerp(TOWN_GREEN, urban * 0.8 * smoother((valueNoise(x + 300, z - 80, 34) - 0.3) / 0.3));
     // Patchiness at two scales.
     const n = valueNoise(x, z, 55) * 0.6 + valueNoise(x + 17, z + 5, 9) * 0.4;
     out.multiplyScalar(0.82 + n * 0.36);

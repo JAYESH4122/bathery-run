@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
 import { JEEP } from '../src/vehicle/config';
 import { Vehicle } from '../src/vehicle/vehicle';
 import { Heightmap } from '../src/world/heightmap';
 import { Land } from '../src/world/land';
 import { RoadNetwork } from '../src/world/roads';
 import { Terrain } from '../src/world/terrain';
+import { Town } from '../src/world/town';
 import { Water } from '../src/world/water';
 
 const file = (name: string) => readFileSync(new URL(`../public/world/${name}`, import.meta.url));
@@ -19,14 +21,23 @@ export function loadLand(): Land {
   return new Land(base, roads, new Water(json('water.json')), json('zones.json'), new Uint8Array(file('zones.bin')));
 }
 
+export function loadTown(land: Land): Town {
+  const bin = file('buildings.bin');
+  return new Town(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer, json('town.json'), land);
+}
+
 export const DT = 1 / 120;
 
-export async function makeWorld() {
+export async function makeWorld(withTown = false) {
   await RAPIER.init();
   const land = loadLand();
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = DT;
-  const terrain = new Terrain(land, RAPIER, world, { radius: 200, treeRadius: 0, treeDensity: 0 });
+  const town = withTown ? loadTown(land) : null;
+  const terrain = new Terrain(land, RAPIER, world, {
+    radius: 200, treeRadius: 0, treeDensity: 0,
+    town: town ? { source: town, material: new THREE.MeshBasicMaterial(), wires: new THREE.LineBasicMaterial() } : undefined,
+  });
   const car = new Vehicle(RAPIER, world, JEEP);
   car.setGroundQuery(land.ground);
   /** Height of the collider surface under (x, z), by ray. */
@@ -60,7 +71,7 @@ export async function makeWorld() {
       each?.();
     }
   };
-  return { land, world, terrain, car, rayHeight, setDown, step };
+  return { land, world, terrain, town, car, rayHeight, setDown, step };
 }
 
 /** The steepest stretch of road at least `minRank` important: where it is and which way is uphill. */

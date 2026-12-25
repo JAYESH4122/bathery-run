@@ -11,7 +11,18 @@
     <canvas id="game" aria-label="Bathery Run game view"></canvas>
 
     <div id="hud" hidden>
+      <canvas class="minimap" id="minimap" aria-label="Map"></canvas>
       <div class="road" id="road"></div>
+      <div class="job" id="job" hidden>
+        <div class="job-line"><span id="jobText"></span><b id="jobDist"></b></div>
+        <div class="job-hold"><i id="jobHold"></i></div>
+        <div class="job-meters" id="jobMeters" hidden>
+          <span class="clock" id="jobClock" title="Time until lunch is served">0:00</span>
+          <span class="pot" id="pot" title="Payasam left"><i id="potFill"></i></span>
+          <span class="pot-pct" id="potPct">100%</span>
+        </div>
+      </div>
+      <div class="talk" id="talk" role="status" aria-live="polite"><b id="talkWho"></b><span id="talkText"></span></div>
       <div class="drift" id="drift"></div>
       <div class="toast" id="toast" role="status"></div>
       <div class="dash">
@@ -44,7 +55,7 @@
         <p class="kicker">Sulthan Bathery · Wayanad</p>
         <h1>Bathery Run</h1>
         <p class="ml" lang="ml">ബത്തേരി റൺ</p>
-        <p class="lede">The town. One jeep on the real roads and hills of Sulthan Bathery, now with a building on every mapped plot. The shops and their names are invented.</p>
+        <p class="lede">Your first day as a jeep driver in Sulthan Bathery. A wedding lunch, three open pots of payasam, and a town full of autos and buses in the way.</p>
         <button id="startBtn" class="primary" disabled>Loading…</button>
         <div class="controls">
           <div>
@@ -116,10 +127,23 @@
       </div>
     </div>
 
+    <div id="end" class="screen" hidden>
+      <div class="panel narrow end">
+        <p class="kicker">The Payasam Run</p>
+        <p class="stars" id="endStars"></p>
+        <h1 class="small" id="endTitle"></h1>
+        <p id="endStory"></p>
+        <dl id="endStats"></dl>
+        <button id="endAgain" class="primary">Try again</button>
+        <button id="endRoam" class="link">Drive on</button>
+      </div>
+    </div>
+
     <div id="pause" class="screen" hidden>
       <div class="panel narrow">
         <h1 class="small">Paused</h1>
         <button id="resumeBtn" class="primary">Resume</button>
+        <button id="restartJob" class="link">Restart the job</button>
         <button id="pauseCredits" class="link">Credits</button>
       </div>
     </div>

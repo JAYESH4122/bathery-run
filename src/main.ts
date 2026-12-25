@@ -4,15 +4,23 @@ import { EngineAudio } from './audio/engineAudio';
 import { ChaseCamera } from './camera/chaseCamera';
 import { Perf } from './core/perf';
 import { Input } from './input/input';
+import { MissionMarkers } from './mission/markers';
+import { PayasamRun, PLACES } from './mission/payasamRun';
+import { Pedestrians } from './traffic/pedestrians';
+import { Traffic } from './traffic/traffic';
 import { Hud } from './ui/hud';
+import { Minimap } from './ui/minimap';
+import { MissionUi } from './ui/missionUi';
 import { JEEP } from './vehicle/config';
 import { VehicleEffects } from './vehicle/effects';
 import { JeepModel } from './vehicle/jeepModel';
 import { Vehicle } from './vehicle/vehicle';
 import { buildEnvironment } from './world/environment';
+import { buildFootpaths } from './world/footpaths';
 import { Land } from './world/land';
 import { buildRoadMeshes } from './world/roadMesh';
 import { RoadNetwork } from './world/roads';
+import { RoadGraph } from './world/routing';
 import { Terrain } from './world/terrain';
 import { Town } from './world/town';
 import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial';
@@ -39,8 +47,8 @@ async function boot() {
   // Two detail levels. Phones (or ?low) see less far and grow fewer trees; ?high forces the full view.
   const low = params.has('low') || (coarse && !params.has('high'));
   const view = low
-    ? { radius: 448, treeRadius: 230, treeDensity: 0.55, fog: { near: 140, far: 1500 }, shadowReach: 10, shadowMap: 1024 }
-    : { radius: 896, treeRadius: 380, treeDensity: 1, fog: { near: 300, far: 2800 }, shadowReach: 48, shadowMap: 2048 };
+    ? { radius: 448, treeRadius: 230, treeDensity: 0.55, traffic: 12, people: 14, fog: { near: 140, far: 1500 }, shadowReach: 10, shadowMap: 1024 }
+    : { radius: 896, treeRadius: 380, treeDensity: 1, traffic: 26, people: 34, fog: { near: 300, far: 2800 }, shadowReach: 48, shadowMap: 2048 };
 
   const [, roads] = await Promise.all([RAPIER.init(), RoadNetwork.load('./world/roads.json')]);
   const land = await Land.load('./world/', roads);
@@ -78,6 +86,74 @@ async function boot() {
   const hud = new Hud(car, roads, input);
   hud.datum = land.datum;
   const audio = new EngineAudio();
+
+  // ---- The job ----
+  const graph = new RoadGraph(roads);
+  const markers = new MissionMarkers(land, RAPIER, world);
+  scene.add(markers.group);
+
+  // ---- Other people: traffic on the left, walkers on the verges ----
+  const traffic = new Traffic(land, graph, { count: view.traffic, stops: town.meta.stops }, RAPIER, world);
+  scene.add(traffic.group);
+  const urban = (x: number, z: number) => land.zoneAt(x, z) === 3 || Math.hypot(x, z) < 500;
+  const footpaths = buildFootpaths(land, urban, (x, z) => town.inside(x, z, 0.1), fade);
+  scene.add(footpaths.group);
+  const people = new Pedestrians(land, graph, { count: view.people, blocked: (x, z) => town.inside(x, z, 0.35), busy: urban });
+  scene.add(people.mesh);
+  // People waiting at the bus shelters, and the two who are waiting for you.
+  town.shelters.forEach(([x, z, bx, bz], i) => {
+    for (let k = 0; k < 1 + (i % 3); k++) people.addStanding(x + bx * 0.25 - bz * (k - 0.8) * 0.75, z + bz * 0.25 + bx * (k - 0.8) * 0.75, Math.atan2(-bx, bz) + (k - 1) * 0.5);
+  });
+  for (const place of [PLACES.pickup, PLACES.hall]) {
+    const hit = roads.nearest(place.x, place.z, 60)!;
+    const d = Math.hypot(place.shopX - hit.x, place.shopZ - hit.z) || 1;
+    const ux = (place.shopX - hit.x) / d, uz = (place.shopZ - hit.z) / d, off = hit.seg.halfWidth + 1.3;
+    people.addStanding(hit.x + ux * off, hit.z + uz * off, Math.atan2(-ux, uz));
+  }
+  const missionUi = new MissionUi();
+  let minimap: Minimap | null = null;
+  let goal: { x: number; z: number } | null = null;
+  const mission = new PayasamRun(graph, {
+    say: (lines) => missionUi.say(lines),
+    objective: (text) => missionUi.objective(text),
+    target: (t) => {
+      goal = t;
+      markers.target(t);
+      if (minimap) minimap.target = t;
+    },
+    route: (r) => {
+      if (minimap) minimap.route = r;
+    },
+    tree: (t) => {
+      markers.fallenTree(t);
+      if (t) traffic.clearSegment(graph.indexOf(roads.nearest(t.x, t.z, 40)!.seg));
+      if (minimap) minimap.block = t;
+    },
+    finished: (r) => {
+      // Let the last moment land before the card comes up.
+      setTimeout(() => {
+        ending = true;
+        audio.suspend(true);
+        missionUi.showResult(r, restartJob, () => {
+          ending = false;
+          audio.suspend(false);
+          last = performance.now();
+          hud.toast('The town is yours. Pause to take the job again.', 4);
+        });
+      }, 900);
+    },
+  });
+  let ending = false;
+  function restartJob() {
+    ending = false;
+    audio.suspend(false);
+    mission.clear();
+    traffic.clear();
+    placeOnRoad(0, 0, 6);
+    traffic.populate(curPos.x, curPos.z);
+    mission.start();
+    last = performance.now();
+  }
   const perf = new Perf($('perf'), renderer);
   if (coarse) {
     input.device = 'touch';
@@ -180,7 +256,11 @@ async function boot() {
     car.step(input.state, PHYSICS_DT);
     world.step();
     readBody();
+    const v = car.body.linvel();
+    motion.x = curPos.x; motion.z = curPos.z; motion.vx = v.x; motion.vy = v.y; motion.vz = v.z;
+    mission.update(PHYSICS_DT, motion);
   }
+  const motion = { x: 0, z: 0, vx: 0, vy: 0, vz: 0 };
 
   function frame(now: number) {
     requestAnimationFrame(frame);
@@ -190,7 +270,7 @@ async function boot() {
     let physicsMs = 0;
 
     input.update();
-    if (running && !paused) {
+    if (running && !paused && !ending) {
       accumulator += dt;
       const t0 = performance.now();
       let steps = 0;
@@ -251,12 +331,19 @@ async function boot() {
       terrain.update(renderPos.x, renderPos.z, 3);
       roadMeshes.cull(renderPos.x, renderPos.z, fade.value.y);
       // Water dissolves at the same distance as the roads: skip the chunks beyond it.
-      for (const m of water.group.children as THREE.Mesh[]) {
+      for (const m of [...water.group.children, ...footpaths.group.children] as THREE.Mesh[]) {
         const bs = m.geometry.boundingSphere!;
         m.visible = Math.hypot(bs.center.x - renderPos.x, bs.center.z - renderPos.z) < fade.value.y + bs.radius;
       }
       effects.setViewport(renderer.domElement.height, chase.camera.fov);
+      markers.update(dt);
+      if (running && !ending) {
+        traffic.update(dt, renderPos.x, renderPos.z, car.speed);
+        people.update(dt, renderPos.x, renderPos.z, car.speed);
+      }
       if (running) {
+        missionUi.update(dt, mission, goal ? Math.hypot(goal.x - renderPos.x, goal.z - renderPos.z) : null);
+        minimap?.update(renderPos.x, renderPos.z, car.heading, traffic.dots, traffic.vehicles.length);
         hud.update(dt);
         audio.update(car);
       }
@@ -304,6 +391,10 @@ async function boot() {
     document.body.classList.toggle('touch', input.device === 'touch');
     audio.start();
     chase.snap();
+    minimap = new Minimap($<HTMLCanvasElement>('minimap'), land);
+    traffic.populate(curPos.x, curPos.z);
+    people.populate(curPos.x, curPos.z);
+    mission.start();
     last = performance.now();
   };
   startBtn.addEventListener('click', start);
@@ -320,16 +411,20 @@ async function boot() {
     creditsFrom.hidden = false;
   });
   $('resumeBtn').addEventListener('click', () => setPaused(false));
+  $('restartJob').addEventListener('click', () => {
+    setPaused(false);
+    restartJob();
+  });
 
   if (params.has('tune')) void import('./ui/tuning').then((m) => m.openTuning(car));
   if (params.has('perf')) perf.toggle();
 
   // Hook for automated checks and replays.
   (window as unknown as Record<string, unknown>).__bathery = {
-    car, input, perf, roads, land, terrain, town, renderer, scene, start, chase, setDown, debug,
+    car, input, perf, roads, land, terrain, town, mission, graph, traffic, people, renderer, scene, start, chase, setDown, debug,
     info: () => ({
       ...perf.stats(), roadTriangles: roadMeshes.triangles, waterTriangles: water.triangles, segs: roads.segs.length,
-      tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs, townTriangles: terrain.townTriangles, buildings: terrain.buildings,
+      tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs, footpathMetres: Math.round(footpaths.metres), footpathTriangles: footpaths.triangles, townTriangles: terrain.townTriangles, buildings: terrain.buildings,
     }),
   };
   if (params.has('autostart')) start();

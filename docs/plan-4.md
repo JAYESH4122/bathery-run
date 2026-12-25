@@ -62,3 +62,10 @@ test can play the whole mission with a scripted driver.
 - Headless runs: screenshots of each mission beat, minimap, traffic, the
   fallen tree; no console errors; draw calls and script time.
 - Real frame rate and "is it fun": owner check.
+
+## Outcome
+
+Built as planned. The scripted careful driver finishes with 89 % of the
+payasam and 37 s in hand; the rough one empties the pots in two and a half
+minutes; the slow one is late. 38 tests pass. Not verified here: real frame
+rate, and whether the mission is fun in the hand. See `docs/decisions.md`.

@@ -1,10 +1,11 @@
 # Bathery Run
 
 An open-world jeep game set on the real roads of Sulthan Bathery, Wayanad.
-Currently at **milestone 3: the town** (a procedural building on every mapped
-footprint, shop signs with invented names, electric poles and wires, bus
-shelters, all streamed in tiles around the jeep), on top of milestone 2's real
-terrain, draped roads, streams and vegetation.
+Currently at **milestone 4: one great mission**. "The Payasam Run" is a
+complete delivery job (start, stakes, twist, three endings) played in a town
+that now has traffic keeping left, autos and buses, people on footpaths and a
+minimap. It sits on milestone 3's procedural town and milestone 2's real
+terrain, roads, water and vegetation.
 
 ## Run it
 

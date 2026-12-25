@@ -174,3 +174,53 @@ Newest at the bottom. One line of what, one of why.
 - **Not done: buildings beyond the near ring.** They would float or sink on the
   coarse far terrain, which has no road benches. Buildings stop at 896 m
   (448 m on phones).
+
+## Milestone 4: one great mission
+
+- **The mission is "The Payasam Run".** Carry three open pots of payasam from
+  an invented provision store to an invented wedding hall on Kuppady Road
+  before lunch is served. Chosen because the stakes are the driving itself:
+  the cargo punishes exactly the things the jeep makes tempting. Everyone in
+  it is fictional, nobody is a villain, and the twist is the weather.
+- **Spill model: a damped slosh, not a g-meter.** The payasam is a
+  second-order system (0.85 Hz, damping 0.5) driven by the jeep's filtered
+  acceleration; what goes over a 0.66 g rim is lost. Steady, smooth inputs
+  settle; sawing at the controls builds a wave. The rim is set so a
+  full-throttle launch on a keyboard just stays in the pot, while full braking
+  (0.9 g) or cornering on the limit does not.
+- **Calibrated by a scripted driver, not by guesswork.** Tests play the whole
+  mission: a careful driver cruising at 48 km/h arrives with 89 % and 37 s in
+  hand; a rough one loses everything in about 150 s; one who dawdles at
+  17 km/h is too late. The 7.5 minute limit comes from those runs. A person
+  will be quicker through bends than the script, so the limit may prove
+  generous; that needs playing.
+- **The twist is a real tree on a real road.** It is across Kuppady Road from
+  the moment the pots are loaded. The phone rings when the planned route runs
+  past it within about 430 m (or the jeep gets within 150 m by any road), the
+  segment is blocked in the road graph, and the guide line re-plans through
+  lanes that add about 1.1 km. The spot was chosen by script: far enough along
+  to matter, with a detour that turns off ahead rather than needing a U-turn.
+- **Three endings by result**, plus running out of payasam or time on the way.
+  Failure is gentle and offers another go.
+- **Route-finding is Dijkstra over junctions** with blockable segments,
+  re-run from the jeep's position every 1.2 s (well under a millisecond), so
+  the guide line is always "from here".
+- **Minimap: the whole road map painted once to an off-screen canvas**, then
+  the part round the jeep copied, rotated heading-up, every other frame.
+- **Traffic follows the road graph on the left of its road.** Each vehicle
+  holds a gap, eases off for junctions, prefers bigger roads at each turn, and
+  stops for the jeep rather than run into it. Buses pull up at the mapped
+  stops. Three instanced meshes (car, auto-rickshaw, bus); solid kinematic
+  bodies only within 55 m of the jeep. 26 vehicles on desktop, 12 on phones.
+  Cost about 0.1 ms a frame.
+- **Traffic does not overtake, signal or give way by rule.** It queues. Good
+  enough as moving obstacles; proper junction behaviour is not attempted.
+- **Pedestrians cannot be hit.** They are not physical, they keep to the
+  verge, and they step back from a jeep that comes close. This is the tone
+  rule made mechanical. 34 on desktop, 14 on phones, plus people standing at
+  bus shelters and the two characters at the shop and the hall.
+- **Footpaths: 25.6 km of paved strip** along town streets of unclassified
+  rank and up, broken at side roads and where a building crowds the kerb.
+  Drawn only, no kerb collision.
+- **Vehicles and people are box-built placeholders**, in the same style as the
+  jeep. Buses carry no operator name or livery from life.

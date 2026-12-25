@@ -295,7 +295,7 @@ export class PayasamRun {
     const cargo = Math.round(this.cargo.level), late = Math.max(0, -this.timeLeft);
     const delivered = ending === 'great' || ending === 'enough';
     const fare = delivered ? RULES.fare : 0;
-    const tip = ending === 'great' ? Math.round((150 + Math.max(0, this.timeLeft) * 2) / 10) * 10 : ending === 'enough' ? Math.round(cargo / 20) * 10 : 0;
+    const tip = ending === 'great' ? Math.min(400, Math.round((150 + Math.max(0, this.timeLeft) * 2) / 10) * 10) : ending === 'enough' ? Math.round(cargo / 20) * 10 : 0;
     const text: Record<Ending, [string, string]> = {
       great: ['Lunch is served', `The urulis come off the jeep still steaming and ${cargo >= 95 ? 'full to the brim' : 'very nearly full'}. Kunjappan ladles the first payasam himself and sends a glass out to the driver. By evening half of Bathery will know your jeep.`],
       enough: late > 0

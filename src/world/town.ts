@@ -161,6 +161,8 @@ export class Town {
   private readonly polesByTile = new Map<number, number[]>();
   private readonly sheltersByTile = new Map<number, number[][]>();
   shelterCount = 0;
+  /** Every bus shelter: x, z, and the unit vector from the road to its back wall. */
+  readonly shelters: number[][] = [];
 
   constructor(bin: ArrayBuffer, readonly meta: TownFile, private readonly land: Land, private readonly tile = 128) {
     const dv = new DataView(bin);
@@ -323,6 +325,7 @@ export class Town {
         if (this.inside(x, z, 2.2) || roads.edgeAt(x, z) < 1.6) continue;
         // Faces the road: the open front looks back along the offset.
         push(this.sheltersByTile, gkey(Math.floor(x / this.tile), Math.floor(z / this.tile)), [x, z, -hit.dz * side, hit.dx * side]);
+        this.shelters.push([x, z, -hit.dz * side, hit.dx * side]);
         this.shelterCount++;
         break;
       }

@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { TERRAIN_CELL, type Land } from './land';
-import { growTile, treeMaterial, type Trunk } from './vegetation';
+import { growTile, treeMaterial, treeUniforms, type Trunk } from './vegetation';
 
 export const TILE = 128;
 export const CELL = TERRAIN_CELL;
@@ -46,6 +46,7 @@ const tkey = (tx: number, tz: number) => (tx + 4096) * 8192 + (tz + 4096);
 export function groundMaterial(): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTreeFade = treeUniforms.uTreeFade;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPaddy;\nvarying vec3 vWorld;\nvarying float vPaddy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;\nvPaddy = aPaddy;');
@@ -55,6 +56,7 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         /* glsl */ `#include <common>
         varying vec3 vWorld;
         varying float vPaddy;
+        uniform vec2 uTreeFade;
         float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float gNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -67,6 +69,10 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         float gd = length(vWorld - cameraPosition);
         float grain = (gNoise(vWorld.xz * 1.7) - 0.5) * smoothstep(90.0, 8.0, gd) + (gNoise(vWorld.xz * 0.23) - 0.5) * smoothstep(500.0, 40.0, gd);
         diffuseColor.rgb *= 1.0 + grain * 0.22;
+        // Past the distance where real trees are drawn, dapple the ground so hills still read as wooded.
+        float canopy = smoothstep(uTreeFade.x * 0.85, uTreeFade.y * 1.25, gd) * (1.0 - smoothstep(0.1, 0.6, vPaddy));
+        float blot = gNoise(vWorld.xz * 0.085) * 0.6 + gNoise(vWorld.xz * 0.21 + 7.0) * 0.4 * smoothstep(1800.0, 500.0, gd);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.7, 0.46), canopy * smoothstep(0.3, 0.55, blot) * 0.85);
         if (vPaddy > 0.02) {
           // Paddy: a patchwork of plots, each its own green, some flooded, split by earth bunds.
           vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz / vec2(31.0, 19.0);
@@ -74,7 +80,7 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
           float plot = gHash(cell);
           float toBund = min(min(f.x, 1.0 - f.x) * 31.0, min(f.y, 1.0 - f.y) * 19.0);
           float bund = 1.0 - smoothstep(0.45, 1.0, toBund);
-          vec3 crop = mix(vec3(0.42, 0.62, 0.2), vec3(0.62, 0.72, 0.26), plot);
+          vec3 crop = mix(vec3(0.34, 0.55, 0.16), vec3(0.55, 0.66, 0.22), plot);
           crop = mix(crop, vec3(0.36, 0.47, 0.42), step(0.82, plot) * 0.8);
           // Planting rows, close up only.
           crop *= 1.0 + sin(f.y * 19.0 * 9.0) * 0.07 * smoothstep(70.0, 10.0, gd);

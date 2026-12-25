@@ -81,6 +81,7 @@ colour matched to the horizon.
 5. *Frame time on phones.* Triangle budget: near ring about 150 k, far about
    60 k in view, trees about 100 k. Tile builds capped per frame.
 6. *First-load size.* Target under 600 KB of world data in total.
+   (Outcome: 700 KB raw; the whole build is 5.5 MB against the 10 MB limit.)
 
 ## Verification
 - `npm test`: M1 handling bands unchanged on flat ground, plus slope tests and

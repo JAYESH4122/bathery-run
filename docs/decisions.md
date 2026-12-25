@@ -65,3 +65,63 @@ Newest at the bottom. One line of what, one of why.
 - **Moved to its own repository (JAYESH4122/bathery-run).** The game started in
   `bathery-run/` inside the portfolio repo; its history was carried over with
   `git subtree split`, and the game now sits at the repo root.
+
+## Milestone 2
+
+- **Terrain from Copernicus GLO-30, smoothed, stored at 30 m, sampled bicubically.**
+  It is a surface model (tree tops and roofs included), so it is blurred with a
+  1.1-cell Gaussian. Real relief in the play area is 788 m to 927 m; no vertical
+  exaggeration. A 2.4 km margin outside the play area becomes the horizon.
+- **ESA WorldCover added as a source (via Overture land_cover, CC BY 4.0).**
+  OpenStreetMap land use covers only part of the area. WorldCover says 68 % of
+  the play area is tree cover; outside the wildlife reserve that is treated as
+  "grove" (homestead plantation), inside it as forest. Credits updated.
+- **One height function, `Land.heightAt`.** Smoothed DEM plus small noise, cut
+  along streams and ponds, then benched flat under roads with a 3 m verge and a
+  14 m embankment. Terrain mesh, road ribbons, physics, trees and camera all
+  read it. Nothing stores a second copy of "where the ground is".
+- **Road heights are solved on the road graph in the pipeline.** Each stored
+  point (one at least every 12 m) is pulled toward the terrain and toward its
+  neighbours; unconnected roads within 7 m are tied; points over water are
+  lifted 0.6 m clear. Result: max gradient 25 %, 7.7 km steeper than 10 %,
+  largest cut or fill 8.3 m.
+- **Roads mix by inverse square distance where their benches overlap.** A
+  sharper mix left ledges where a steep side road met a main road; the soft mix
+  turns them into landings.
+- **The ground beside a road is 12 cm lower than the road; wheel rays add it
+  back on the carriageway.** That gap is what stops grass showing through
+  asphalt on a 4 m terrain grid. Where two roads at different heights squeeze
+  the ground into a kink (71 of 222,000 sampled points) the ribbon is drawn
+  over the mesh instead.
+- **Roads are drawn after the terrain without writing depth, in rank order.**
+  Overlapping ribbons, junction discs, fillets and paint never z-fight with each
+  other; the terrain underneath provides the depth for everything else.
+- **Near ring of 128 m tiles at 4 m, whole map at 32 m beyond.** Roads, water
+  and posts are drawn only on the near ring and dissolve (dithered) before its
+  edge, because a 32 m mesh cannot hold a road bench. Near radius is 896 m on
+  desktop, 448 m on phones or with `?low`. Median tile build is 1.2 ms (p95
+  4 ms), capped at 3 ms of building per frame.
+- **Terrain triangles are split the way Rapier's heightfield splits them.**
+  Found by test: with the other diagonal the collider and the drawn ground
+  differed by up to 14 cm on slopes.
+- **Physics ground exists only under the jeep** (3 x 3 tiles of heightfield
+  plus tree trunks). Nothing else moves yet; M4 traffic will need its own
+  ground query rather than colliders everywhere.
+- **Tyre forces act in the contact plane, from the ray's hit normal.** Flat
+  ground numbers are unchanged from M1 (checked with `npm run telemetry`).
+- **Hill hold.** With no pedal and under about 1 km/h the tyres cancel gravity
+  along the slope, so the jeep stays parked on a 25 % road. Without it the
+  velocity-based tyre model creeps downhill.
+- **Streams are fords, not channels.** A 2.6 m stream cannot be cut into a 4 m
+  grid, so streams get a flat floor 12 cm under the water surface, like a road
+  bench. Ponds have a real shelving bed (1.1 m deep); sitting in one resets the
+  jeep.
+- **Trees are one merged mesh per tile, three kinds (broadleaf, palm, shrub),
+  seeded by tile.** Density comes from the zone. They shrink into the ground at
+  the edge of the tree radius instead of popping; beyond it the ground shader
+  dapples the hills so they still read as wooded.
+- **Shadow area grown from 9 m to 48 m around the jeep on desktop** (2048 map,
+  texel-snapped) so trees shade the road. Phones keep the small jeep-only
+  shadow.
+- **World data is 700 KB raw** (roads 324, terrain 208, water 137, zones 14).
+  Total build is 5.5 MB, 1.9 MB of JavaScript gzipped.

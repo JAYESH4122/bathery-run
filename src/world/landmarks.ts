@@ -38,6 +38,8 @@ class Kit {
   readonly parts: THREE.BufferGeometry[] = [];
   readonly solids: Solid[] = [];
   /** Where the name board hangs: centre, width and height, facing the road. */
+  /** Floodlighting after dark, 0..1, given to every part added while it is set. */
+  flood = 0;
   board: { x: number; y: number; z: number; w: number; h: number } | null = null;
   readonly hw: number;
   readonly hd: number;
@@ -59,7 +61,8 @@ class Kit {
     const c = new THREE.Color(colour), col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
     out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    out.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
+    // Negative values mean lit from outside (a floodlit wall) rather than glowing itself.
+    out.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow || -this.flood), 1));
     out.deleteAttribute('uv');
     this.parts.push(out);
   }
@@ -166,6 +169,12 @@ class Kit {
     this.box(h * 0.55, t, t, x, y + h * 0.62, z, colour);
   }
 
+  /** People wait here, facing the road. */
+  readonly waiting: [number, number][] = [];
+  wait(x: number, z: number) {
+    if (!this.onRoad(x, z, 2)) this.waiting.push([x, z]);
+  }
+
   /** A ready-made mesh (a parked bus), its paint baked in. */
   model(source: THREE.BufferGeometry, tint: number, x: number, z: number, turn: number, size: [number, number, number]) {
     if (this.onRoad(x, z, size[2] / 2 + 1.5)) return;
@@ -195,7 +204,9 @@ function jain(k: Kit) {
   const { hd } = k;
   k.compound(1.1, GRANITE_DARK, 5, { cap: GRANITE_LIGHT });
   for (const sx of [-1, 1]) k.box(0.8, 1.9, 0.8, sx * 2.9, 0, -hd + 0.3, GRANITE, { solid: true });
+  for (const sx of [-1, 1]) k.box(0.3, 0.3, 0.3, sx * 2.9, 1.9, -hd + 0.3, 0xffe2a8, { glow: 1 });
   const z0 = -hd + 11, L = 26, W = 12, T = 1.25;
+  k.flood = 0.2;
   k.box(3, 0.05, z0 - 1.7 + hd, 0, 0, (z0 - 1.7 - hd) / 2, GRANITE_LIGHT);
   // The platform, with a wider footing course and a moulding under its edge.
   k.box(W + 1.2, 0.35, L + 1.2, 0, 0, z0 + L / 2, GRANITE_DARK, { solid: true });
@@ -224,6 +235,7 @@ function jain(k: Kit) {
   k.box(7.4, 4.2, 7.2, 0, T, sz, GRANITE, { solid: true });
   k.box(7.6, 0.3, 7.4, 0, T, sz, GRANITE_DARK);
   [8, 6, 4, 2].forEach((w, i) => k.box(w, 0.44, w - 0.2, 0, T + 4.2 + i * 0.44, sz, i % 2 ? GRANITE_LIGHT : GRANITE));
+  k.flood = 0;
   // The protected-monument board by the gate.
   for (const dx of [-0.8, 0.8]) k.box(0.08, 1.9, 0.08, 6 + dx, 0, -hd + 3, CONCRETE);
   k.box(2.5, 1.2, 0.06, 6, 0.85, -hd + 3, BOARD_BLUE, { solid: true });
@@ -259,7 +271,8 @@ function busStand(k: Kit, bus?: THREE.BufferGeometry) {
       k.box(0.3, 4.05, 0.3, x, 0.25, zc + dz, WHITE, { solid: true, offRoad: true });
       k.box(0.34, 1, 0.34, x, 0.25, zc + dz, YELLOW, { offRoad: true });
     }
-    k.box(2.4, 0.45, 0.5, x + 2.2, 0.25, zc, WOOD, { offRoad: true });
+    if (k.box(2.4, 0.45, 0.5, x + 2.2, 0.25, zc, WOOD, { offRoad: true, solid: true })) k.box(2.4, 0.5, 0.08, x + 2.2, 0.7, zc + 0.21, WOOD);
+    k.wait(x + 1.4, zc - 3.5);
   }
   k.box(L + 1.2, 0.16, 7.4, 0, 4.3, zc, ROOF_BLUE, { offRoad: true });
   k.box(L + 1.2, 0.3, 0.7, 0, 4.4, zc, 0x4d6676, { offRoad: true });
@@ -288,6 +301,7 @@ function church(k: Kit) {
   for (const sx of [-1, 1]) {
     k.box(0.9, 2.4, 0.9, sx * 3.45, 0, -hd + 0.3, WHITE, { solid: true });
     k.pyramid(1.1, 1.1, 0.6, sx * 3.45, 2.4, -hd + 0.3, TILE);
+    k.box(0.3, 0.3, 0.3, sx * 3.45, 1.9, -hd - 0.2, 0xffe2a8, { glow: 1 });
   }
   k.box(6, 0.05, fz - 3 + hd, 0, 0, (fz - 3 - hd) / 2, 0xb9b2a2);
   k.board = { x: 8.2, y: 0.95, z: -hd + 0.1, w: 4.4, h: 1 };
@@ -304,6 +318,7 @@ function church(k: Kit) {
     }
   }
   // The front: a tall screen wall stepping up to a cross.
+  k.flood = 0.3;
   k.box(13, 11, 1.4, 0, 0, fz - 0.7, CREAM, { solid: true });
   [[9, 2, 11], [5.5, 1.8, 13], [2.4, 1.4, 14.8]].forEach(([w, h, y]) => k.box(w, h, 1.4, 0, y, fz - 0.7, CREAM));
   k.cross(2.6, 0, 16.2, fz - 0.7, GOLD);
@@ -324,6 +339,7 @@ function church(k: Kit) {
     k.pyramid(4.4, 4.4, 3.4, x, 14.3, z, TILE);
     k.cross(1.5, x, 17.5, z, GOLD, 0.18);
   }
+  k.flood = 0;
   // Apse.
   k.cyl(5, 7.6, 0, 0, fz + L, WHITE, { seg: 16 });
   k.solids.push({ x: 0, y: 3.8, z: fz + L + 1.2, hx: 4, hy: 3.8, hz: 3.4 });
@@ -344,6 +360,7 @@ function temple(k: Kit) {
   for (const sx of [-1, 1]) for (let z = -b + 0.5; z < b; z += 2) k.box(0.04, 2.6, 1, sx * (a + 0.19), 0, z, RED);
   k.board = { x: 9.5, y: 1.5, z: -hd + 0.08, w: 5.2, h: 1.2 };
   // The gate tower, its doors shut.
+  k.flood = 0.32;
   const gz = -hd + 2.6;
   for (const sx of [-1, 1]) k.box(2.8, 5, 5, sx * 3.1, 0, gz, CREAM, { solid: true });
   k.box(9, 1, 5, 0, 4, gz, CREAM);
@@ -358,13 +375,18 @@ function temple(k: Kit) {
   });
   k.cyl(1.15, 3.6, 0, 12.2, gz, RED, { axis: 'x', seg: 14 });
   for (const x of [-1.2, 0, 1.2]) k.cyl(0.16, 0.8, x, 14.4, gz, GOLD, { top: 0.02, seg: 8 });
+  k.flood = 0;
   // In the yard: the flagstaff and the lamp tower.
   k.box(1.4, 0.8, 1.4, 0, 0, -hd + 12, GRANITE, { solid: true });
   k.cyl(0.14, 10, 0, 0.8, -hd + 12, GOLD);
   k.cyl(0.34, 0.3, 0, 10.8, -hd + 12, GOLD, { top: 0.04 });
   k.box(1.6, 0.6, 1.6, 0, 0, -hd + 17, GRANITE, { solid: true });
   k.cyl(0.12, 4.4, 0, 0.6, -hd + 17, BRONZE);
-  for (let i = 0; i < 7; i++) k.cyl(1 - 0.11 * i, 0.1, 0, 0.9 + i * 0.58, -hd + 17, BRONZE, { seg: 16 });
+  for (let i = 0; i < 7; i++) {
+    k.cyl(1 - 0.11 * i, 0.1, 0, 0.9 + i * 0.58, -hd + 17, BRONZE, { seg: 16 });
+    // The row of wick flames on each tier.
+    k.cyl(1 - 0.11 * i, 0.07, 0, 1 + i * 0.58, -hd + 17, 0xffc56a, { seg: 16, top: 0.86 - 0.11 * i, glow: 0.9 });
+  }
   // The hall: a pillared front, flat roof with a red band.
   const hz = -hd + 31.5;
   k.box(15, 0.5, 19, 0, 0, hz, GRANITE, { solid: true });
@@ -380,6 +402,7 @@ function temple(k: Kit) {
   k.box(2, 2.8, 0.1, 0, 0.5, hz - 5.04, WOOD);
   for (const x of [-4.6, 4.6]) k.box(1.2, 1.5, 0.1, x, 1.7, hz - 5.04, GLASS, { glow: 0.6 });
   // The shrine behind it, under a three-tiered tower with a finial.
+  k.flood = 0.22;
   const sz = -hd + 45;
   k.box(8, 5, 8, 0, 0.5, sz, CREAM, { solid: true });
   k.box(8.3, 0.3, 8.3, 0, 5.5, sz, RED);
@@ -389,6 +412,7 @@ function temple(k: Kit) {
   });
   k.dome(1.7, 0, 10, sz, RED, 0.9);
   k.cyl(0.18, 0.9, 0, 11.4, sz, GOLD, { top: 0.02, seg: 8 });
+  k.flood = 0;
   // Two small side shrines.
   for (const sx of [-1, 1]) {
     k.box(3, 2.6, 3, sx * (hw - 9), 0, -hd + 40, CREAM, { solid: true });
@@ -401,8 +425,9 @@ function temple(k: Kit) {
 function mosque(k: Kit) {
   const { hd } = k, s = Math.min(1.25, Math.min(k.site.w, k.site.d) / 20);
   const m = (v: number) => v * s;
-  k.compound(1.2, WHITE, m(4), { cap: GREEN });
-  k.board = { x: m(2) + 2.1, y: 0.62, z: -hd + 0.1, w: 3.6, h: 0.85 };
+  k.compound(1.5, WHITE, m(4), { cap: GREEN });
+  k.board = { x: m(2) + 2.1, y: 0.88, z: -hd + 0.1, w: 3.6, h: 0.85 };
+  k.flood = 0.3;
   const cz = m(1.5), H = m(6);
   k.box(m(11), H, m(11), 0, 0, cz, WHITE, { solid: true });
   k.box(m(11.2), 0.5, m(11.2), 0, H - 0.5, cz, GREEN);
@@ -510,7 +535,7 @@ function landmarkMaterial() {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.8, 0.5) * vGlow * uLamp * 1.5 + diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uLamp * 0.07;',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.8, 0.5) * max(vGlow, 0.0) * uLamp * 1.5 + diffuseColor.rgb * vec3(1.0, 0.82, 0.6) * uLamp * (0.07 + max(-vGlow, 0.0));',
       );
   };
   return material;
@@ -575,6 +600,8 @@ export class Landmarks {
   /** One mesh per landmark, in the order of `sites`. */
   readonly models: THREE.Mesh[] = [];
   readonly paths: Path[] = [];
+  /** Where people stand waiting: x, z, and the way they face. */
+  readonly waiting: [number, number, number][] = [];
   private readonly walls: Solid[][] = [];
   triangles = 0;
   solids = 0;
@@ -624,6 +651,7 @@ export class Landmarks {
         boards.push(...tl, ...bl, ...br, ...tl, ...br, ...tr);
         boardUv.push(1, v0, 1, v1, 0, v1, 1, v0, 0, v1, 0, v0);
       }
+      for (const [lx, lz] of kit.waiting) this.waiting.push([...siteWorld(site, lx, lz), site.heading]);
       this.pathFor(site, land);
     });
     this.buildPaths(land);

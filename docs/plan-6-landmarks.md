@@ -95,3 +95,13 @@ Weak points:
 Still weak: the models are placeholders; the Malayalam on the boards wants a
 native reader's check; the KSRTC station is not built; the jeep can drive
 through the waiting shelter between its posts.
+
+## Second tuning pass
+
+- **Night.** The fronts of the cathedral, gate tower, shrine, masjid and
+  Jain temple are softly floodlit after dark. Gates have lamps, and the
+  temple's lamp tower carries rows of flames.
+- **Bus stand.** Passengers wait along the platform. The benches are solid,
+  so the jeep can no longer drive straight through the shelter.
+- **Masjid.** The compound wall is a little taller so the board sits clear
+  of the grass.

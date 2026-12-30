@@ -150,6 +150,12 @@ async function boot() {
   town.shelters.forEach(([x, z, bx, bz], i) => {
     for (let k = 0; k < 1 + (i % 3); k++) people.addStanding(x + bx * 0.25 - bz * (k - 0.8) * 0.75, z + bz * 0.25 + bx * (k - 0.8) * 0.75, Math.atan2(-bx, bz) + (k - 1) * 0.5);
   });
+  // Passengers at the bus stand, in ones and twos along the platform.
+  landmarks.waiting.forEach(([x, z, h], i) => {
+    if (i % 4 === 3) return;
+    people.addStanding(x, z, h + ((i * 7) % 5 - 2) * 0.25);
+    if (i % 3 === 0) people.addStanding(x + 0.7, z + 0.3, h + 0.6);
+  });
   for (const place of [PLACES.pickup, PLACES.hall]) {
     const hit = roads.nearest(place.x, place.z, 60)!;
     const d = Math.hypot(place.shopX - hit.x, place.shopZ - hit.z) || 1;

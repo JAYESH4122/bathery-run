@@ -301,7 +301,7 @@ function church(k: Kit) {
   for (const sx of [-1, 1]) {
     k.box(0.9, 2.4, 0.9, sx * 3.45, 0, -hd + 0.3, WHITE, { solid: true });
     k.pyramid(1.1, 1.1, 0.6, sx * 3.45, 2.4, -hd + 0.3, TILE);
-    k.box(0.3, 0.3, 0.3, sx * 3.45, 1.9, -hd - 0.2, 0xffe2a8, { glow: 1 });
+    k.box(0.3, 0.3, 0.3, sx * 3.45, 1.9, -hd - 0.12, 0xffe2a8, { glow: 1 });
   }
   k.box(6, 0.05, fz - 3 + hd, 0, 0, (fz - 3 - hd) / 2, 0xb9b2a2);
   k.board = { x: 8.2, y: 0.95, z: -hd + 0.1, w: 4.4, h: 1 };

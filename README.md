@@ -83,6 +83,9 @@ committed, so `npm run world:build` works without fetching anything.
   Buildings (CC BY 4.0), via Overture Maps Foundation. Outlines only: no names
   are read from the data, and every shop in the game is invented.
 - Signboard font: Noto Sans Malayalam, SIL Open Font License 1.1.
+- Ground and road textures (`public/textures/`): Poly Haven, CC0: Leafy Grass,
+  Sparse Grass, Red Laterite Soil Stones, Asphalt 02. Downloaded once and
+  committed; the game never fetches them from Poly Haven.
 
 ## Layout
 

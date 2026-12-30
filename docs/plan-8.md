@@ -68,3 +68,17 @@ Cost on the full preset, headless, in town: draw calls 302 → 351, triangles
 
 Still weak: trees are dark blobs, buildings are plain boxes, traffic vehicles
 are still box-built, water and paddy are untouched. Those are slices 3 to 6.
+
+## Change of course: photographed surfaces
+
+The owner's verdict on the first slices: still slop; the jeep is still a box
+and the ground is not like real ground. Colours and shapes made in code
+cannot answer that, so the ground and roads now use photographed textures
+from Poly Haven (CC0, licence clear): grass, turf, red laterite, tarmac.
+They are laid over the map's own colours as detail, fine close up and broad
+far off so the repeat does not show, with their normal maps for relief.
+1.3 MB added; the build is 7.4 MB.
+
+The jeep is not solved. Neither Poly Haven nor ambientCG has a jeep or any
+car, so a real jeep shape needs a model from elsewhere: one the owner
+supplies in /reference, or a source the owner approves.

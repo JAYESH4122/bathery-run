@@ -1,6 +1,7 @@
 import { atmo } from '../atmosphere/atmosphere';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { groundTex } from './groundTextures';
 import { TERRAIN_CELL, type Land } from './land';
 import type { Town } from './town';
 import { growTile, treeMaterial, treeUniforms, type Trunk } from './vegetation';
@@ -58,6 +59,7 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTreeFade = treeUniforms.uTreeFade;
     shader.uniforms.uWet = atmo.uWet;
+    Object.assign(shader.uniforms, groundTex.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPaddy;\nvarying vec3 vWorld;\nvarying float vPaddy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;\nvPaddy = aPaddy;');
@@ -69,6 +71,8 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         varying float vPaddy;
         uniform vec2 uTreeFade;
         uniform float uWet;
+        uniform sampler2D uGrass, uTurf, uLaterite, uGrassN, uLateriteN;
+        vec3 gBump;
         float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float gNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -80,7 +84,24 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         /* glsl */ `#include <color_fragment>
         float gd = length(vWorld - cameraPosition);
         float grain = (gNoise(vWorld.xz * 1.7) - 0.5) * smoothstep(90.0, 8.0, gd) + (gNoise(vWorld.xz * 0.23) - 0.5) * smoothstep(500.0, 40.0, gd);
-        diffuseColor.rgb *= 1.0 + grain * 0.22;
+        diffuseColor.rgb *= 1.0 + grain * 0.1;
+        {
+          // Real surfaces: photographed grass and red soil, fine up close and broad far off so the repeat never shows.
+          vec2 uvN = vWorld.xz * 0.27, uvF = vWorld.xz * 0.041 + 0.37;
+          float nearW = smoothstep(75.0, 16.0, gd);
+          float red = (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r + diffuseColor.g, 0.001);
+          float soil = smoothstep(0.03, 0.2, red);
+          float gMix = smoothstep(0.3, 0.7, gNoise(vWorld.xz * 0.045 + 11.0));
+          vec3 dG = mix(texture2D(uGrass, uvF).rgb, texture2D(uGrass, uvN).rgb, nearW) / ${groundTex.mean.grass};
+          vec3 dT = mix(texture2D(uTurf, uvF * 1.31).rgb, texture2D(uTurf, uvN * 1.17).rgb, nearW) / ${groundTex.mean.turf};
+          vec3 tL = mix(texture2D(uLaterite, uvF * 1.7).rgb, texture2D(uLaterite, uvN * 0.8).rgb, nearW);
+          vec3 green = diffuseColor.rgb * clamp(mix(dG, dT, gMix), 0.0, 2.6);
+          // Soil takes half its colour from the photograph: real laterite is a deeper red than paint.
+          vec3 earth = mix(diffuseColor.rgb * clamp(tL / ${groundTex.mean.laterite}, 0.0, 2.6), tL * 2.6, 0.5);
+          diffuseColor.rgb = mix(green, earth, soil);
+          vec3 nG = texture2D(uGrassN, uvN).xyz * 2.0 - 1.0, nL = texture2D(uLateriteN, uvN * 0.8).xyz * 2.0 - 1.0;
+          gBump = mix(nG, nL, soil) * nearW;
+        }
         // Past the distance where real trees are drawn, dapple the ground so hills still read as wooded.
         float canopy = smoothstep(uTreeFade.x * 0.85, uTreeFade.y * 1.25, gd) * (1.0 - smoothstep(0.1, 0.6, vPaddy));
         float blot = gNoise(vWorld.xz * 0.085) * 0.6 + gNoise(vWorld.xz * 0.21 + 7.0) * 0.4 * smoothstep(1800.0, 500.0, gd);
@@ -101,7 +122,8 @@ export function groundMaterial(): THREE.MeshLambertMaterial {
         }
         // Rain darkens earth and deepens the greens.
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.78, 0.72), uWet);`,
-      );
+      )
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(gBump.x, 0.0, gBump.y, 0.0)).xyz * 0.85);');
   };
   return mat;
 }

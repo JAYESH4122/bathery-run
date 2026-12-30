@@ -1,5 +1,6 @@
 import { atmo } from '../atmosphere/atmosphere';
 import * as THREE from 'three';
+import { groundTex } from './groundTextures';
 import type { Land } from './land';
 import type { RoadNetwork, RoadSeg } from './roads';
 
@@ -305,6 +306,8 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
       shader.uniforms.uRain = atmo.uRain;
       shader.uniforms.uRainTime = atmo.uTime;
       shader.uniforms.uSky = atmo.uSky;
+      shader.uniforms.uAsphalt = groundTex.uniforms.uAsphalt;
+      shader.uniforms.uAsphaltN = groundTex.uniforms.uAsphaltN;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -313,7 +316,8 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
           '#include <common>',
           /* glsl */ `#include <common>
           varying vec3 vWorld; uniform vec2 uFade; uniform float uWet; uniform vec3 uSky; uniform float uRain; uniform float uRainTime;
-          vec3 rSheen;
+          uniform sampler2D uAsphalt, uAsphaltN;
+          vec3 rSheen; vec3 rBump;
           float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float rNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -328,7 +332,15 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
           if (rd > mix(uFade.x, uFade.y, rDither)) discard;
           // Patched, weathered asphalt: coarse blotches plus fine grit up close.
           float rg = (rNoise(vWorld.xz * 0.35) - 0.5) * 0.16 + (rNoise(vWorld.xz * 7.0) - 0.5) * 0.14 * smoothstep(60.0, 6.0, rd);
-          diffuseColor.rgb *= 1.0 + rg * ${grain.toFixed(2)};
+          diffuseColor.rgb *= 1.0 + rg * ${(grain * 0.5).toFixed(2)};
+          {
+            // Photographed tarmac: aggregate and cracks close up, broad patching far off.
+            float nearW = smoothstep(70.0, 14.0, rd);
+            vec2 uvN = vWorld.xz * 0.23;
+            vec3 ta = mix(texture2D(uAsphalt, vWorld.xz * 0.037 + 0.2).rgb, texture2D(uAsphalt, uvN).rgb, nearW) / ${groundTex.mean.asphalt};
+            diffuseColor.rgb *= mix(vec3(1.0), clamp(ta, 0.0, 2.4), ${(0.4 + grain * 0.5).toFixed(2)});
+            rBump = (texture2D(uAsphaltN, uvN).xyz * 2.0 - 1.0) * nearW * ${grain.toFixed(2)};
+          }
           // Wet: darker, and at a low angle it mirrors the sky. Puddles gather in the dips and patches.
           float puddle = smoothstep(0.5, 0.68, rNoise(vWorld.xz * 0.16 + 3.0)) * smoothstep(0.55, 1.0, uWet);
           diffuseColor.rgb *= 1.0 - uWet * (0.34 + 0.2 * puddle);
@@ -349,6 +361,7 @@ export function buildRoadMeshes(net: RoadNetwork, land: Land, fade: { value: THR
           }
           rSheen = uSky * uWet * (fres * (0.4 + 0.5 * puddle) + puddle * 0.06) * ripple + uSky * rings * 0.55;`,
         )
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(rBump.x, 0.0, rBump.y, 0.0)).xyz * 0.7);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rSheen;');
     };
     return mat;

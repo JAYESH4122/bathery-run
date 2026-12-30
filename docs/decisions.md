@@ -437,3 +437,7 @@ at any pace, and lost most of the payasam at 55 km/h.
   and colour lookups as the ground, so it always sits on it and matches it.
   It shrinks with distance in the shader, so its edge is never seen.
 - **People were rounded ahead of plan** because the new jeep showed them up.
+- **Photographed ground textures (Poly Haven, CC0).** A change from "all
+  made in code", made because the owner judged the code-only ground not
+  real enough. CC0 keeps the licence clear; files are committed, never
+  fetched at play time.

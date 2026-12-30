@@ -38,6 +38,7 @@ import { Terrain } from './world/terrain';
 import { Town } from './world/town';
 import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial';
 import { Grass } from './world/grass';
+import { loadGroundTextures } from './world/groundTextures';
 import { treeUniforms } from './world/vegetation';
 
 const WATER_DEEP = new THREE.Color(0x2f5b52);
@@ -634,6 +635,7 @@ async function boot() {
   const startBtn = $<HTMLButtonElement>('startBtn');
   // Lay out all the land around the start before the first frame, a slice at a time.
   startBtn.textContent = 'Laying out the land…';
+  await loadGroundTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy())).catch(() => undefined);
   while (terrain.update(curPos.x, curPos.z, 14) > 0) await new Promise((r) => setTimeout(r, 0));
   while (grass.update(curPos, 0, 4) > 0) await new Promise((r) => setTimeout(r, 0));
   startBtn.disabled = false;

@@ -115,3 +115,13 @@ and benches, four buses in the bays, a workshop shed with a bus inside, an
 enquiry booth and yard lights. The natural ground falls 5.6 m across the
 plot, so the yard is cut into the slope on one side and built up on the
 other.
+
+## Third tuning pass
+
+- **Greenery.** Shade trees and coconut palms stand in the compounds: a
+  peepal on a stone platform in the temple yard, palms by the cathedral and
+  masjid, a row of trees along the stadium, hedges beside the Jain temple.
+- **Yards.** The temple yard is swept sand, the masjid's is paved, and the
+  cathedral has a paved forecourt.
+- **KSRTC edges.** Checked from outside on all three closed sides: the wall
+  meets the eased ground with no gaps.

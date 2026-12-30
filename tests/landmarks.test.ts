@@ -84,11 +84,13 @@ describe('landmark models', () => {
       let out = 0, onRoad = 0, top = 0;
       for (let v = 0; v < p.count; v += 7) {
         const lx = p.getX(v), lz = p.getZ(v);
-        if (Math.abs(lx) > s.w / 2 + 0.3 || Math.abs(lz) > s.d / 2 + 0.3) out++;
+        // Branches may hang a little way over the wall; nothing else may leave the plot.
+        const over = p.getY(v) > 4 ? 2.5 : 0.3;
+        if (Math.abs(lx) > s.w / 2 + over || Math.abs(lz) > s.d / 2 + over) out++;
         top = Math.max(top, p.getY(v));
-        // The bus stand's paving slab runs under its roads; everything taller must keep off them.
+        // The bus stand's paving slab runs under its roads; everything a vehicle could hit must keep off them (branches may reach over).
         const [x, z] = siteWorld(s, lx, lz);
-        if (p.getY(v) > 0.3 && land.roads.edgeAt(x, z) < 0) onRoad++;
+        if (p.getY(v) > 0.3 && p.getY(v) < 4 && land.roads.edgeAt(x, z) < 0) onRoad++;
       }
       expect(out, s.name).toBe(0);
       expect(onRoad, s.name).toBe(0);

@@ -169,6 +169,48 @@ class Kit {
     this.box(h * 0.55, t, t, x, y + h * 0.62, z, colour);
   }
 
+  /** A shade tree: a trunk and a few rounded masses of leaf. `seed` varies its shape. */
+  tree(x: number, z: number, h = 7, r = 3, seed = 1) {
+    if (this.onRoad(x, z, 1.5)) return;
+    const rnd = (n: number) => { const v = Math.sin(seed * 91.7 + n * 47.3 + x * 3.1 + z * 1.7) * 43758.5; return v - Math.floor(v); };
+    this.cyl(0.28 + r * 0.04, h * 0.6, x, 0, z, 0x5a4634, { top: 0.18, seg: 7, solid: true });
+    const greens = [0x2f6b2c, 0x3a7a30, 0x285c28, 0x44863a];
+    for (let i = 0; i < 4; i++) {
+      const a = rnd(i) * Math.PI * 2, d = i === 0 ? 0 : r * 0.55, rr = r * (i === 0 ? 0.8 : 0.5 + rnd(i + 9) * 0.25);
+      const g = new THREE.IcosahedronGeometry(rr, 1);
+      g.scale(1, 0.72, 1);
+      g.rotateY(rnd(i + 5) * 3);
+      g.translate(x + Math.cos(a) * d, h * 0.62 + rr * 0.45 + (i === 0 ? r * 0.3 : rnd(i + 3) * r * 0.25), z + Math.sin(a) * d);
+      this.add(g, greens[i], 0, true);
+    }
+  }
+
+  /** A coconut palm: a leaning ringed trunk under a crown of drooping fronds. */
+  palm(x: number, z: number, h = 9, seed = 1) {
+    if (this.onRoad(x, z, 1.5)) return;
+    const lean = Math.sin(seed * 12.9 + x) * 0.9, turn = seed * 2.4 + z;
+    for (let i = 0; i < 4; i++) {
+      const f = i / 4;
+      this.cyl(0.2 - f * 0.05, h / 4 + 0.05, x + lean * f * f * 1.6, (h * i) / 4, z + lean * f * f * 0.6, 0x7a6a55, { seg: 6, top: 0.17 - f * 0.05, solid: i === 0 });
+    }
+    const tx = x + lean * 1.4, tz = z + lean * 0.5;
+    for (let i = 0; i < 7; i++) {
+      const a = turn + (i / 7) * Math.PI * 2;
+      const g = new THREE.BoxGeometry(0.75, 0.05, 3.4);
+      g.translate(0, 0, 1.7);
+      g.rotateX(0.5 + (i % 2) * 0.22);
+      g.rotateY(a);
+      g.translate(tx, h, tz);
+      this.add(g, i % 2 ? 0x3f7f35 : 0x33702f);
+    }
+    this.dome(0.4, tx, h - 0.3, tz, 0x5d6b2e);
+  }
+
+  /** Flat ground cover: paving, sand or a clipped lawn. */
+  ground(w: number, d: number, x: number, z: number, colour: number) {
+    this.box(w, 0.04, d, x, 0, z, colour, { offRoad: true });
+  }
+
   /** People wait here, facing the road. */
   readonly waiting: [number, number][] = [];
   wait(x: number, z: number) {
@@ -201,7 +243,7 @@ class Kit {
  * walled lawn.
  */
 function jain(k: Kit) {
-  const { hd } = k;
+  const { hw, hd } = k;
   k.compound(1.1, GRANITE_DARK, 5, { cap: GRANITE_LIGHT });
   for (const sx of [-1, 1]) k.box(0.8, 1.9, 0.8, sx * 2.9, 0, -hd + 0.3, GRANITE, { solid: true });
   for (const sx of [-1, 1]) k.box(0.3, 0.3, 0.3, sx * 2.9, 1.9, -hd + 0.3, 0xffe2a8, { glow: 1 });
@@ -236,6 +278,10 @@ function jain(k: Kit) {
   k.box(7.6, 0.3, 7.4, 0, T, sz, GRANITE_DARK);
   [8, 6, 4, 2].forEach((w, i) => k.box(w, 0.44, w - 0.2, 0, T + 4.2 + i * 0.44, sz, i % 2 ? GRANITE_LIGHT : GRANITE));
   k.flood = 0;
+  k.tree(-hw + 5, -hd + 7, 8, 3.6, 1);
+  k.tree(hw - 5, hd - 8, 7, 3.2, 2);
+  k.tree(-hw + 5, hd - 6, 6.5, 3, 3);
+  for (const sx of [-1, 1]) for (let z = z0 + 2; z < z0 + L; z += 6) k.box(1.4, 0.5, 1.4, sx * 9, 0, z, 0x356a2c);
   // The protected-monument board by the gate.
   for (const dx of [-0.8, 0.8]) k.box(0.08, 1.9, 0.08, 6 + dx, 0, -hd + 3, CONCRETE);
   k.box(2.5, 1.2, 0.06, 6, 0.85, -hd + 3, BOARD_BLUE, { solid: true });
@@ -281,6 +327,7 @@ function busStand(k: Kit, bus?: THREE.BufferGeometry) {
     k.model(bus, 0x2b6cb0, -L / 2 + 5, zc - 9.5, 0, [2.4, 3.1, 9.6]);
     k.model(bus, 0xb03a2e, -L / 2 + 10.5, zc - 9.5, 0, [2.4, 3.1, 9.6]);
   }
+  k.tree(-hw + 3, -hd + 12, 8, 3.6, 7);
   // The timekeeper's booth, yard lights, and walls on the three closed sides.
   if (k.box(2.4, 2.7, 2.4, hw - 4, 0.05, zc - 6, YELLOW, { solid: true, offRoad: true })) {
     k.box(1.4, 0.9, 0.1, hw - 4, 1.3, zc - 7.24, GLASS, { glow: 1 });
@@ -348,6 +395,7 @@ function depot(k: Kit, bus?: THREE.BufferGeometry) {
     k.cyl(0.45, 0.9, gx + 5.1, 0.1, gz + 7, 0x2c5a8c);
     k.box(0.5, 1.5, 0.4, gx + 4.5, 0.1, gz - 9.6, 0xd9d4c4, { solid: true, offRoad: true });
   }
+  for (const z of [-hd + 14, -hd + 28]) k.tree(hw - 3.5, z, 8.5, 3.8, z);
   // Enquiry booth, yard lights, and walls on the three closed sides.
   if (k.box(2.6, 2.7, 2.6, hw - 6, 0.05, zc - 8, WHITE, { solid: true, offRoad: true })) {
     k.box(2.7, 0.5, 2.7, hw - 6, 2.2, zc - 8, RED_BAND);
@@ -364,7 +412,7 @@ function depot(k: Kit, bus?: THREE.BufferGeometry) {
 
 /** A Kerala cathedral: stepped white front between two bell towers, a long tiled nave with lower aisles, a domed apse. */
 function church(k: Kit) {
-  const { hd } = k, fz = -hd + 14, L = 28;
+  const { hw, hd } = k, fz = -hd + 14, L = 28;
   k.compound(1.6, WHITE, 6, { cap: CREAM });
   for (const sx of [-1, 1]) {
     k.box(0.9, 2.4, 0.9, sx * 3.45, 0, -hd + 0.3, WHITE, { solid: true });
@@ -412,6 +460,12 @@ function church(k: Kit) {
   k.cyl(5, 7.6, 0, 0, fz + L, WHITE, { seg: 16 });
   k.solids.push({ x: 0, y: 3.8, z: fz + L + 1.2, hx: 4, hy: 3.8, hz: 3.4 });
   k.dome(5.1, 0, 7.6, fz + L, TILE, 0.55);
+  k.ground(14, fz - 2 + hd, 0, (fz - 2 - hd) / 2 - 0.5, 0xb4ad9c);
+  for (const sx of [-1, 1]) {
+    k.palm(sx * (hw - 4.6), -hd + 6, 10, sx + 2);
+    k.palm(sx * (hw - 4.6), -hd + 22, 11, sx + 5);
+    k.tree(sx * (hw - 3.5), hd - 7, 7, 3, sx + 8);
+  }
   // In the forecourt: a stone cross on a stepped base, and the flag mast.
   [2.4, 1.7, 1].forEach((w, i) => k.box(w, 0.4, w, -6, i * 0.4, -hd + 6.5, GRANITE_LIGHT, { solid: i === 0 }));
   k.cross(3.2, -6, 1.2, -hd + 6.5, GRANITE, 0.34);
@@ -444,6 +498,12 @@ function temple(k: Kit) {
   k.cyl(1.15, 3.6, 0, 12.2, gz, RED, { axis: 'x', seg: 14 });
   for (const x of [-1.2, 0, 1.2]) k.cyl(0.16, 0.8, x, 14.4, gz, GOLD, { top: 0.02, seg: 8 });
   k.flood = 0;
+  // The yard is swept sand, with a peepal on a stone platform and palms along the back wall.
+  k.ground(k.site.w - 1.4, k.site.d - 1.4, 0, 0, 0xc9b48c);
+  k.cyl(3, 0.7, -hw + 10, 0, -hd + 16, GRANITE, { seg: 10, solid: true });
+  k.tree(-hw + 10, -hd + 16, 10, 5, 4);
+  k.tree(hw - 9, -hd + 20, 8, 4, 6);
+  for (let x = -hw + 6; x < hw - 4; x += 11) k.palm(x, hd - 4, 10 + (x % 3), x);
   // In the yard: the flagstaff and the lamp tower.
   k.box(1.4, 0.8, 1.4, 0, 0, -hd + 12, GRANITE, { solid: true });
   k.cyl(0.14, 10, 0, 0.8, -hd + 12, GOLD);
@@ -491,10 +551,13 @@ function temple(k: Kit) {
 
 /** A small town mosque: a white hall under a green dome, an arched porch, two slim minarets. */
 function mosque(k: Kit) {
-  const { hd } = k, s = Math.min(1.25, Math.min(k.site.w, k.site.d) / 20);
+  const { hw, hd } = k, s = Math.min(1.25, Math.min(k.site.w, k.site.d) / 20);
   const m = (v: number) => v * s;
   k.compound(1.5, WHITE, m(4), { cap: GREEN });
   k.board = { x: m(2) + 2.1, y: 0.88, z: -hd + 0.1, w: 3.6, h: 0.85 };
+  k.ground(k.site.w - 1.2, k.site.d - 1.2, 0, 0, 0xbdb7a8);
+  k.palm(-hw + 2.2, -hd + 3, 8, 3);
+  k.palm(hw - 2.2, hd - 3, 9, 5);
   k.flood = 0.3;
   const cz = m(1.5), H = m(6);
   k.box(m(11), H, m(11), 0, 0, cz, WHITE, { solid: true });
@@ -553,6 +616,7 @@ function stadium(k: Kit) {
   k.box(0.25, 5.4, SL, x0 + 4.65, 0, 0, 0xd9d0b8, { solid: true });
   for (let z = -SL / 2 + 0.4; z <= SL / 2; z += (SL - 0.8) / 8) k.box(0.2, 5.2, 0.2, x0 + 0.2, 0, z, WHITE, { solid: true });
   k.box(5.6, 0.14, SL + 1, x0 + 2.2, 5.3, 0, ROOF_BLUE);
+  for (let z = -hd + 10; z < hd - 12; z += 13) k.tree(-hw + 3.5, z, 7.5, 3.2, z);
   // Floodlights and a small pavilion.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (hw - 3), z = sz * (hd - 4);

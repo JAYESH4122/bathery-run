@@ -77,3 +77,21 @@ Weak points:
 - The chase camera does not yet avoid landmark walls as it does buildings.
 - Name boards are blank; the name shows on the HUD instead.
 - The KSRTC bus station, the second big stand in town, is not built.
+
+## Tuning pass
+
+- **Name boards.** Each landmark has a blue board with its name in Malayalam
+  and English, drawn from one small texture.
+- **Ways in.** A gravel path now runs from each gate that stands back from
+  its road (cathedral, stadium and others) to the carriageway. Trees and
+  walkers keep off it.
+- **Camera.** The chase camera pulls in at landmark walls, as it does for
+  ordinary buildings.
+- **Bus stand.** A roadside bus-stop shelter from the map data stood in the
+  middle of the yard and blocked the way in. Roadside shelters are now kept
+  off landmark plots. A scripted drive from the road now goes right through
+  the yard to the shelter.
+
+Still weak: the models are placeholders; the Malayalam on the boards wants a
+native reader's check; the KSRTC station is not built; the jeep can drive
+through the waiting shelter between its posts.

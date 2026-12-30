@@ -71,14 +71,14 @@ describe('landmark plots', () => {
 
 describe('landmark models', () => {
   it('builds all six within a sensible triangle budget', () => {
-    expect(marks.group.children.length).toBe(6);
+    expect(marks.models.length).toBe(6);
     expect(marks.triangles).toBeGreaterThan(4000);
     expect(marks.triangles).toBeLessThan(40000);
     expect(marks.solids).toBeGreaterThan(100);
   });
 
   it('stays inside its plot and never stands on a road', () => {
-    marks.group.children.forEach((mesh, i) => {
+    marks.models.forEach((mesh, i) => {
       const s = land.sites[i];
       const p = (mesh as unknown as { geometry: { attributes: { position: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } } } }).geometry.attributes.position;
       let out = 0, onRoad = 0, top = 0;
@@ -102,5 +102,33 @@ describe('landmark models', () => {
     const [x, z] = siteWorld(s, 0, -s.d / 2 - 10);
     expect(marks.near(x, z, 25)?.name).toBe(s.name);
     expect(marks.near(x + 5000, z, 25)).toBeNull();
+  });
+
+  it('lays a path from each gate that stands back from its road, on clear ground', () => {
+    expect(marks.paths.length).toBeGreaterThanOrEqual(2);
+    for (const p of marks.paths) {
+      const len = Math.hypot(p.bx - p.ax, p.bz - p.az);
+      expect(len).toBeLessThan(90);
+      expect(land.roads.edgeAt(p.bx, p.bz)).toBeLessThan(1.5);
+      for (let t = 0.1; t < 1; t += 0.1) {
+        const x = p.ax + (p.bx - p.ax) * t, z = p.az + (p.bz - p.az) * t;
+        expect(town.inside(x, z, 0), `building on a path at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(false);
+        expect(marks.inside(x, z, 0)).toBe(true);
+      }
+    }
+  });
+
+  it('stops the camera at a landmark wall but not at open ground', () => {
+    const s = land.sites.find((k) => k.kind === 'church')!;
+    // Looking from the forecourt straight through the cathedral to the far side.
+    const [ax, az] = siteWorld(s, 0, -s.d / 2 + 4), [bx, bz] = siteWorld(s, 0, s.d / 2 - 2);
+    const t = marks.clearAlong(ax, az, bx, bz, s.y + 4);
+    expect(t).toBeGreaterThan(0.05);
+    expect(t).toBeLessThan(0.4);
+    // Over the compound wall, across the forecourt: nothing in the way.
+    const [cx, cz] = siteWorld(s, 0, -s.d / 2 - 8);
+    expect(marks.clearAlong(ax, az, cx, cz, s.y + 4)).toBe(1);
+    // And above the roofs.
+    expect(marks.clearAlong(ax, az, bx, bz, s.y + 30)).toBe(1);
   });
 });

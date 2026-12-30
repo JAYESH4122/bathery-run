@@ -1,3 +1,4 @@
+import { siteDistance } from './sites';
 import * as THREE from 'three';
 import { BUILDING_KINDS, type BuildingKind } from './buildingKinds';
 import type { Land } from './land';
@@ -329,6 +330,8 @@ export class Town {
       for (const side of Math.abs(cross) > 0.6 ? [Math.sign(cross), -Math.sign(cross)] : [-1, 1]) {
         const off = hit.seg.halfWidth + 2.4;
         const x = hit.x - hit.dz * off * side, z = hit.z + hit.dx * off * side;
+        // A landmark's plot has its own furniture (the bus stand has its own shelter).
+        if (this.land.sites.some((k) => siteDistance(k, x, z) < 3)) continue;
         if (this.inside(x, z, 2.2) || roads.edgeAt(x, z) < 1.6) continue;
         // Faces the road: the open front looks back along the offset.
         push(this.sheltersByTile, gkey(Math.floor(x / this.tile), Math.floor(z / this.tile)), [x, z, -hit.dz * side, hit.dx * side]);

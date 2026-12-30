@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atmo } from '../atmosphere/atmosphere';
 import type { Land } from './land';
-import { siteDistance, siteWorld, type Site } from './sites';
+import { siteDistance, siteLocal, siteWorld, type Site } from './sites';
+/** The Malayalam face the shop signs load. */
+const FONT = 'Bathery Malayalam';
 
 /**
  * The town's landmarks, modelled by hand in code, one builder per place.
@@ -35,6 +37,8 @@ const ROOF_BLUE = 0x5f7a8c, BOARD_BLUE = 0x1f4e8a, BRONZE = 0x4a3a22;
 class Kit {
   readonly parts: THREE.BufferGeometry[] = [];
   readonly solids: Solid[] = [];
+  /** Where the name board hangs: centre, width and height, facing the road. */
+  board: { x: number; y: number; z: number; w: number; h: number } | null = null;
   readonly hw: number;
   readonly hd: number;
 
@@ -222,7 +226,8 @@ function jain(k: Kit) {
   [8, 6, 4, 2].forEach((w, i) => k.box(w, 0.44, w - 0.2, 0, T + 4.2 + i * 0.44, sz, i % 2 ? GRANITE_LIGHT : GRANITE));
   // The protected-monument board by the gate.
   for (const dx of [-0.8, 0.8]) k.box(0.08, 1.9, 0.08, 6 + dx, 0, -hd + 3, CONCRETE);
-  k.box(1.9, 1.1, 0.06, 6, 0.9, -hd + 3, BOARD_BLUE, { solid: true });
+  k.box(2.5, 1.2, 0.06, 6, 0.85, -hd + 3, BOARD_BLUE, { solid: true });
+  k.board = { x: 6, y: 1.45, z: -hd + 2.92, w: 2.4, h: 1.1 };
 }
 
 /** The bus stand: a concrete yard, a two-storey block of offices over shops, and a long shelter with benches. */
@@ -245,7 +250,7 @@ function busStand(k: Kit, bus?: THREE.BufferGeometry) {
   k.box(W + 0.6, 0.5, 0.2, 0, 7.85, hd - 9.2, CREAM);
   k.cyl(1, 1.6, W / 2 - 2.5, 7.85, hd - 4, 0x1c1c1e);
   k.box(12, 1.3, 0.15, 0, 6.7, hd - 9.12, BOARD_BLUE);
-  k.box(11.4, 0.12, 0.17, 0, 6.85, hd - 9.14, WHITE);
+  k.board = { x: 0, y: 7.05, z: hd - 9.36, w: 10, h: 0.9 };
   // The shelter: a kerbed platform, two rows of posts, a tin roof, benches.
   const zc = hd - 20, L = W - 4;
   k.box(L, 0.2, 6, 0, 0.05, zc, 0xb5b0a4, { solid: true, offRoad: true });
@@ -285,6 +290,7 @@ function church(k: Kit) {
     k.pyramid(1.1, 1.1, 0.6, sx * 3.45, 2.4, -hd + 0.3, TILE);
   }
   k.box(6, 0.05, fz - 3 + hd, 0, 0, (fz - 3 - hd) / 2, 0xb9b2a2);
+  k.board = { x: 8.2, y: 0.95, z: -hd + 0.1, w: 4.4, h: 1 };
   // Nave and aisles.
   k.box(11, 9, L, 0, 0, fz + L / 2, WHITE, { solid: true });
   k.gable(12, L + 0.6, 3.6, 0, 9, fz + L / 2, TILE);
@@ -336,6 +342,7 @@ function temple(k: Kit) {
   // Red and white stripes along the front and side walls.
   for (let x = -a + 0.5; x < a; x += 2) if (Math.abs(x) > 5.2) k.box(1, 2.6, 0.04, x, 0, -b - 0.19, RED);
   for (const sx of [-1, 1]) for (let z = -b + 0.5; z < b; z += 2) k.box(0.04, 2.6, 1, sx * (a + 0.19), 0, z, RED);
+  k.board = { x: 9.5, y: 1.5, z: -hd + 0.08, w: 5.2, h: 1.2 };
   // The gate tower, its doors shut.
   const gz = -hd + 2.6;
   for (const sx of [-1, 1]) k.box(2.8, 5, 5, sx * 3.1, 0, gz, CREAM, { solid: true });
@@ -395,6 +402,7 @@ function mosque(k: Kit) {
   const { hd } = k, s = Math.min(1.25, Math.min(k.site.w, k.site.d) / 20);
   const m = (v: number) => v * s;
   k.compound(1.2, WHITE, m(4), { cap: GREEN });
+  k.board = { x: m(2) + 2.1, y: 0.62, z: -hd + 0.1, w: 3.6, h: 0.85 };
   const cz = m(1.5), H = m(6);
   k.box(m(11), H, m(11), 0, 0, cz, WHITE, { solid: true });
   k.box(m(11.2), 0.5, m(11.2), 0, H - 0.5, cz, GREEN);
@@ -426,6 +434,7 @@ function mosque(k: Kit) {
 function stadium(k: Kit) {
   const { hw, hd } = k;
   k.compound(1.4, 0xd9d0b8, 8, { cap: CONCRETE, offRoad: true });
+  k.board = { x: 8.4, y: 0.75, z: -hd + 0.1, w: 5.6, h: 1.1 };
   const fw = Math.min(k.site.w - 22, 46), fl = Math.min(k.site.d - 22, 72), px = -3;
   const line = (w: number, d: number, x: number, z: number) => k.box(w, 0.05, d, px + x, 0, z, WHITE);
   line(fw, 0.14, 0, -fl / 2); line(fw, 0.14, 0, fl / 2); line(fw, 0.14, 0, 0);
@@ -512,16 +521,69 @@ interface Physics {
   world: { createCollider(desc: unknown): unknown };
 }
 
+/** The names in Malayalam, for the boards. */
+const MALAYALAM: Record<Site['kind'], string> = {
+  jain: 'ജൈന ക്ഷേത്രം',
+  busstand: 'ടൗൺ ബസ് സ്റ്റാൻഡ്',
+  church: 'സെന്റ് മേരീസ് കത്തീഡ്രൽ',
+  temple: 'ശ്രീ മാരിയമ്മൻ ക്ഷേത്രം',
+  mosque: 'വെള്ളിമാട് ജുമാ മസ്ജിദ്',
+  stadium: 'മുനിസിപ്പൽ സ്റ്റേഡിയം',
+};
+
+/** A way in from the road: a straight strip of packed gravel from a plot's gate. */
+interface Path { ax: number; az: number; bx: number; bz: number; half: number }
+
+const ROW = 128, ROW_W = 1024;
+
+/** One texture holding every name board, a row each. */
+function boardTexture(sites: Site[]): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = ROW_W;
+  canvas.height = ROW * 8;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  sites.forEach((s, i) => {
+    const y = i * ROW;
+    g.fillStyle = '#1d4a86';
+    g.fillRect(0, y, ROW_W, ROW);
+    g.strokeStyle = '#f3efe2';
+    g.lineWidth = 5;
+    g.strokeRect(7, y + 7, ROW_W - 14, ROW - 14);
+    const line = (text: string, font: (px: number) => string, px: number, cy: number, colour: string) => {
+      g.font = font(px);
+      const w = g.measureText(text).width;
+      if (w > ROW_W - 70) g.font = font((px * (ROW_W - 70)) / w);
+      g.fillStyle = colour;
+      g.fillText(text, ROW_W / 2, cy);
+    };
+    line(MALAYALAM[s.kind], (px) => `700 ${px}px "${FONT}", sans-serif`, 46, y + 42, '#ffd95a');
+    line(s.name.toUpperCase(), (px) => `700 ${px}px system-ui, "Segoe UI", Arial, sans-serif`, 38, y + 92, '#ffffff');
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly sites: Site[];
+  /** One mesh per landmark, in the order of `sites`. */
+  readonly models: THREE.Mesh[] = [];
+  readonly paths: Path[] = [];
+  private readonly walls: Solid[][] = [];
   triangles = 0;
   solids = 0;
 
   /** `bus` is the traffic bus model, parked in the bus stand's bays. */
   constructor(land: Land, physics?: Physics, bus?: THREE.BufferGeometry) {
     this.sites = land.sites;
-    for (const site of this.sites) {
+    const boards: number[] = [], boardUv: number[] = [];
+    this.sites.forEach((site, index) => {
       const kit = new Kit(site, land);
       if (site.kind === 'jain') jain(kit);
       else if (site.kind === 'busstand') busStand(kit, bus);
@@ -538,8 +600,11 @@ export class Landmarks {
       mesh.name = site.id;
       mesh.updateMatrixWorld();
       this.group.add(mesh);
+      this.models.push(mesh);
       this.triangles += geometry.attributes.position.count / 3;
       this.solids += kit.solids.length;
+      // What the chase camera must not look through: anything wide and taller than a compound wall.
+      this.walls.push(kit.solids.filter((s) => Math.max(s.hx, s.hz) >= 1 && s.y + s.hy > 2.4));
       if (physics) {
         const q = { x: 0, y: Math.sin(-site.heading / 2), z: 0, w: Math.cos(-site.heading / 2) };
         for (const s of kit.solids) {
@@ -550,18 +615,120 @@ export class Landmarks {
           physics.world.createCollider(desc);
         }
       }
+      if (kit.board) {
+        const b = kit.board, v0 = 1 - (index * ROW) / (ROW * 8), v1 = 1 - ((index + 1) * ROW) / (ROW * 8);
+        // Seen from the road the plot's +x runs to the viewer's left, so the texture is laid right to left.
+        const corner = (lx: number, y: number) => { const [x, z] = siteWorld(site, lx, b.z); return [x, site.y + y, z]; };
+        const tl = corner(b.x - b.w / 2, b.y + b.h / 2), tr = corner(b.x + b.w / 2, b.y + b.h / 2);
+        const bl = corner(b.x - b.w / 2, b.y - b.h / 2), br = corner(b.x + b.w / 2, b.y - b.h / 2);
+        boards.push(...tl, ...bl, ...br, ...tl, ...br, ...tr);
+        boardUv.push(1, v0, 1, v1, 0, v1, 1, v0, 0, v1, 0, v0);
+      }
+      this.pathFor(site, land);
+    });
+    this.buildPaths(land);
+    const tex = boards.length ? boardTexture(this.sites) : null;
+    if (tex) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(boards, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(boardUv, 2));
+      g.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.14 });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = 'landmark-boards';
+      this.group.add(mesh);
     }
   }
 
-  /** Is (x, z) on a landmark's plot, or within `margin` metres of it? */
+  /** Where a gate stands back from its road, note a path across the gap. */
+  private pathFor(site: Site, land: Land) {
+    if (site.kind === 'busstand') return;
+    const [gx, gz] = siteWorld(site, 0, -site.d / 2 + 0.4);
+    const hit = land.roads.nearest(gx, gz, 90);
+    if (!hit) return;
+    const len = Math.hypot(hit.x - gx, hit.z - gz), reach = len - hit.seg.halfWidth + 0.6;
+    if (reach < 3) return;
+    const ux = (hit.x - gx) / len, uz = (hit.z - gz) / len;
+    this.paths.push({ ax: gx, az: gz, bx: gx + ux * reach, bz: gz + uz * reach, half: site.kind === 'stadium' ? 3.2 : site.kind === 'mosque' ? 1.8 : 2.4 });
+  }
+
+  private buildPaths(land: Land) {
+    if (!this.paths.length) return;
+    const pos: number[] = [], ACROSS = 4;
+    for (const p of this.paths) {
+      const len = Math.hypot(p.bx - p.ax, p.bz - p.az), n = Math.max(1, Math.ceil(len)), ux = (p.bx - p.ax) / len, uz = (p.bz - p.az) / len;
+      const at = (i: number, j: number) => {
+        const x = p.ax + ux * (len * i) / n - uz * p.half * ((j / ACROSS) * 2 - 1), z = p.az + uz * (len * i) / n + ux * p.half * ((j / ACROSS) * 2 - 1);
+        return [x, Math.max(land.heightAt(x, z), land.meshAt(x, z)) + 0.07, z];
+      };
+      for (let i = 0; i < n; i++) for (let j = 0; j < ACROSS; j++) {
+        const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+        pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const count = pos.length / 3, col = new Float32Array(count * 3), c = new THREE.Color(0xa39a88);
+    for (let i = 0; i < count; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(count), 1));
+    const mesh = new THREE.Mesh(g, landmarkMaterial());
+    mesh.receiveShadow = true;
+    mesh.name = 'landmark-paths';
+    this.group.add(mesh);
+  }
+
+  private onPath(x: number, z: number, margin: number): boolean {
+    for (const p of this.paths) {
+      const dx = p.bx - p.ax, dz = p.bz - p.az;
+      const t = Math.min(1, Math.max(0, ((x - p.ax) * dx + (z - p.az) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(x - p.ax - dx * t, z - p.az - dz * t) < p.half + margin) return true;
+    }
+    return false;
+  }
+
+  /** Is (x, z) on a landmark's plot or the path to its gate, or within `margin` metres of either? */
   inside(x: number, z: number, margin = 0): boolean {
     for (const s of this.sites) if (siteDistance(s, x, z) < margin) return true;
-    return false;
+    return this.onPath(x, z, margin);
   }
 
   /** The landmark whose plot is within `reach` metres, if any. */
   near(x: number, z: number, reach = 30): Site | null {
     for (const s of this.sites) if (siteDistance(s, x, z) < reach) return s;
     return null;
+  }
+
+  /**
+   * How far along the line from a to b (0..1) the view stays clear of landmark walls
+   * at height y: the chase camera pulls in to that point.
+   */
+  clearAlong(ax: number, az: number, bx: number, bz: number, y: number): number {
+    let best = 1;
+    for (let i = 0; i < this.sites.length; i++) {
+      const s = this.sites[i];
+      if (siteDistance(s, ax, az) > 30 && siteDistance(s, bx, bz) > 30) continue;
+      const [x0, z0] = siteLocal(s, ax, az), [x1, z1] = siteLocal(s, bx, bz);
+      const dx = x1 - x0, dz = z1 - z0;
+      for (const w of this.walls[i]) {
+        if (s.y + w.y + w.hy < y || s.y + w.y - w.hy > y) continue;
+        // Slab test against the box, in the plot's own axes.
+        let t0 = 0, t1 = best;
+        if (Math.abs(dx) < 1e-9) { if (Math.abs(x0 - w.x) > w.hx) continue; }
+        else {
+          const a = (w.x - w.hx - x0) / dx, b = (w.x + w.hx - x0) / dx;
+          t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+        }
+        if (Math.abs(dz) < 1e-9) { if (Math.abs(z0 - w.z) > w.hz) continue; }
+        else {
+          const a = (w.z - w.hz - z0) / dz, b = (w.z + w.hz - z0) / dz;
+          t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+        }
+        // A start inside the box (t0 = 0) is the jeep under a roof slab, not a wall in the way.
+        if (t0 > 0 && t0 <= t1) best = t0;
+      }
+    }
+    return best;
   }
 }

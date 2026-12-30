@@ -109,7 +109,7 @@ async function boot() {
   const effects = new VehicleEffects(car);
   scene.add(effects.group);
   const chase = new ChaseCamera(1);
-  chase.sight = (ax, az, bx, bz, y) => town.clearAlong(ax, az, bx, bz, y);
+  chase.sight = (ax, az, bx, bz, y) => Math.min(town.clearAlong(ax, az, bx, bz, y), landmarks.clearAlong(ax, az, bx, bz, y));
   const groundAt = (x: number, z: number) => land.groundAt(x, z);
 
   const input = new Input($('touch'));

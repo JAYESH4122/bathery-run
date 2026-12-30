@@ -386,3 +386,7 @@ at any pace, and lost most of the payasam at 55 km/h.
   mission goes near any of them.
 - **Landmark names replace the street name on the banner** when you are
   within 25 m, and plots are drawn on the minimap.
+- **Tuning: boards, paths, camera.** Name boards carry Malayalam and English
+  from one shared texture. Gates set back from a road get a gravel path.
+  The chase camera treats tall landmark walls like buildings. Roadside bus
+  shelters are not placed on landmark plots.

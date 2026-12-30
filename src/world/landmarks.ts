@@ -460,7 +460,7 @@ function church(k: Kit) {
   k.cyl(5, 7.6, 0, 0, fz + L, WHITE, { seg: 16 });
   k.solids.push({ x: 0, y: 3.8, z: fz + L + 1.2, hx: 4, hy: 3.8, hz: 3.4 });
   k.dome(5.1, 0, 7.6, fz + L, TILE, 0.55);
-  k.ground(14, fz - 2 + hd, 0, (fz - 2 - hd) / 2 - 0.5, 0xb4ad9c);
+  k.ground(14, fz - 2.6 + hd, 0, (fz - 1.4 - hd) / 2, 0xb4ad9c);
   for (const sx of [-1, 1]) {
     k.palm(sx * (hw - 4.6), -hd + 6, 10, sx + 2);
     k.palm(sx * (hw - 4.6), -hd + 22, 11, sx + 5);

@@ -37,8 +37,9 @@ const LOWERS = [0xf7f3ea, 0xf7f3ea, 0x2d3440, 0x5a4a3a, 0xb3261f, 0x1f5fa8, 0x12
 
 const [SKIN_COLOURS, TOP_COLOURS, LOW_COLOURS] = [SKIN, TOPS, LOWERS].map((list) => list.map((h) => new THREE.Color(h)));
 
-function part(w: number, h: number, d: number, x: number, y: number, z: number, colour: number, limb: number, tint: number, pivot = 0): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+function part(g0: THREE.BufferGeometry, x: number, y: number, z: number, colour: number, limb: number, tint: number, pivot = 0, flat = 1): THREE.BufferGeometry {
+  const g = g0.index ? g0.toNonIndexed() : g0;
+  g.scale(1, 1, flat);
   g.translate(x, y, z);
   const n = g.attributes.position.count, c = new THREE.Color(colour);
   const col = new Float32Array(n * 3), info = new Float32Array(n * 3);
@@ -52,16 +53,28 @@ function part(w: number, h: number, d: number, x: number, y: number, z: number, 
   return g;
 }
 
-/** A simple person, 1.65 m tall, facing -z. aPart = (swing direction, tint slot, pivot height). */
+/** A rounded limb or body: radius, and length between the round ends. */
+const limb = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 3, 8);
+
+/** A soft, rounded person, 1.65 m tall, facing -z. aPart = (swing direction, tint slot, pivot height). */
 function figure(): THREE.BufferGeometry {
   return mergeGeometries([
-    part(0.15, 0.8, 0.17, -0.09, 0.4, 0, 0xffffff, 1, 2, 0.82),
-    part(0.15, 0.8, 0.17, 0.09, 0.4, 0, 0xffffff, -1, 2, 0.82),
-    part(0.38, 0.56, 0.22, 0, 1.09, 0, 0xffffff, 0, 1),
-    part(0.1, 0.56, 0.11, -0.25, 1.08, 0, 0xffffff, -0.7, 3, 1.36),
-    part(0.1, 0.56, 0.11, 0.25, 1.08, 0, 0xffffff, 0.7, 3, 1.36),
-    part(0.21, 0.23, 0.21, 0, 1.5, 0, 0xffffff, 0, 3),
-    part(0.23, 0.1, 0.23, 0, 1.63, 0.01, 0x16130f, 0, 0),
+    // Legs (or the two folds of a mundu), with feet.
+    part(limb(0.085, 0.62), -0.09, 0.42, 0, 0xffffff, 1, 2, 0.82),
+    part(limb(0.085, 0.62), 0.09, 0.42, 0, 0xffffff, -1, 2, 0.82),
+    part(new THREE.SphereGeometry(0.07, 8, 5), -0.09, 0.045, -0.05, 0x2a2420, 1, 0, 0.82, 1.7),
+    part(new THREE.SphereGeometry(0.07, 8, 5), 0.09, 0.045, -0.05, 0x2a2420, -1, 0, 0.82, 1.7),
+    // Body, a little deeper at the chest than a tube.
+    part(limb(0.175, 0.28), 0, 1.08, 0, 0xffffff, 0, 1, 0, 0.72),
+    // Sleeves, then bare forearms.
+    part(limb(0.058, 0.2), -0.235, 1.2, 0, 0xffffff, -0.7, 1, 1.36),
+    part(limb(0.058, 0.2), 0.235, 1.2, 0, 0xffffff, 0.7, 1, 1.36),
+    part(limb(0.045, 0.24), -0.245, 0.92, 0, 0xffffff, -0.7, 3, 1.36),
+    part(limb(0.045, 0.24), 0.245, 0.92, 0, 0xffffff, 0.7, 3, 1.36),
+    // Neck, head, hair.
+    part(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 8), 0, 1.4, 0, 0xffffff, 0, 3),
+    part(new THREE.SphereGeometry(0.115, 12, 9), 0, 1.53, 0, 0xffffff, 0, 3, 0, 1.05),
+    part(new THREE.SphereGeometry(0.122, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 1.545, 0.018, 0x16130f, 0, 0),
   ]);
 }
 

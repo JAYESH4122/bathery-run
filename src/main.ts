@@ -37,6 +37,7 @@ import { RoadGraph } from './world/routing';
 import { Terrain } from './world/terrain';
 import { Town } from './world/town';
 import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial';
+import { Grass } from './world/grass';
 import { treeUniforms } from './world/vegetation';
 
 const WATER_DEEP = new THREE.Color(0x2f5b52);
@@ -167,6 +168,8 @@ async function boot() {
   const carLights = new VehicleLights(land, view.traffic + 2);
   scene.add(lamps, carLights.group);
   const lit: { x: number; y: number; z: number; heading: number; length: number; width: number }[] = [];
+  const grass = new Grass(land, { ...(low ? { spacing: 1.5, near: 20, far: 32 } : { spacing: 0.8, near: 40, far: 58 }), blocked: (x, z) => town.inside(x, z, 0.3) || landmarks.inside(x, z, 0.2) });
+  scene.add(grass.group);
   const people = new Pedestrians(land, graph, { count: view.people, blocked: (x, z) => town.inside(x, z, 0.35) || landmarks.inside(x, z, 0.6), busy: urban });
   scene.add(people.mesh);
   // People waiting at the bus shelters, and the two who are waiting for you.
@@ -511,6 +514,7 @@ async function boot() {
       treeUniforms.uTreeCam.value.copy(chase.camera.position);
       // New ground is built a little at a time so a fast drive never stalls a frame.
       terrain.update(renderPos.x, renderPos.z, 3);
+      grass.update(chase.camera.position, clock, 1);
       roadMeshes.cull(renderPos.x, renderPos.z, fade.value.y);
       // Water dissolves at the same distance as the roads: skip the chunks beyond it.
       for (const m of [...water.group.children, ...footpaths.group.children] as THREE.Mesh[]) {
@@ -631,6 +635,7 @@ async function boot() {
   // Lay out all the land around the start before the first frame, a slice at a time.
   startBtn.textContent = 'Laying out the land…';
   while (terrain.update(curPos.x, curPos.z, 14) > 0) await new Promise((r) => setTimeout(r, 0));
+  while (grass.update(curPos, 0, 4) > 0) await new Promise((r) => setTimeout(r, 0));
   startBtn.disabled = false;
   startBtn.textContent = progress.started ? 'Continue' : 'Start driving';
   startBtn.focus();

@@ -425,3 +425,15 @@ at any pace, and lost most of the payasam at 55 km/h.
   on start and put the old ones back once the screen is covered.
 - **Static hosting:** relative paths, an icon and a web manifest; no
   service worker, so there is no stale-cache problem to manage.
+
+## Milestone 8: the look
+
+- **Stylised, not photoreal.** The budget (60 fps mid-range laptop, under
+  10 MB, everything made in code) rules out realism; a held style does not.
+- **Jeep first, because it is on screen every second.** Built from extruded
+  profiles and lathed wheels, not boxes. A generic hill jeep, no maker's
+  design; the registration is invented.
+- **Grass is built on the CPU a 24 m cell at a time** from the same height
+  and colour lookups as the ground, so it always sits on it and matches it.
+  It shrinks with distance in the shader, so its edge is never seen.
+- **People were rounded ahead of plan** because the new jeep showed them up.

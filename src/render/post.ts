@@ -34,7 +34,7 @@ export class Post {
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.3 * (1.0 - 0.8 * uNight));
           // A little more colour, with shadows leaning cool and highlights warm.
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(vec3(l), c, 1.1);
+          c = mix(vec3(l), c, 1.14);
           c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.8, l));
           // Vignette.
           vec2 q = vUv - 0.5;

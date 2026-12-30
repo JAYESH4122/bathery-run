@@ -34,10 +34,10 @@ const C = (hex: number) => new THREE.Color(hex);
 const DAY_ZENITH = C(0x4f93cf), NIGHT_ZENITH = C(0x0a1230);
 const DAY_HORIZON = C(0xc4d6d6), NIGHT_HORIZON = C(0x1f2c4e);
 const OVERCAST = C(0x8f989e), STORM = C(0x565e66);
-const SUN_LOW = C(0xff8f4a), SUN_HIGH = C(0xfff0d2), MOON = C(0x8fa8d8);
+const SUN_LOW = C(0xff8f4a), SUN_HIGH = C(0xffe4b4), MOON = C(0x8fa8d8);
 const GLOW = C(0xf2925a);
-const HEMI_SKY_DAY = C(0xcfe3ff), HEMI_SKY_NIGHT = C(0x2c3f78);
-const HEMI_GROUND_DAY = C(0x5f6a45), HEMI_GROUND_NIGHT = C(0x141c22);
+const HEMI_SKY_DAY = C(0xb6d2ff), HEMI_SKY_NIGHT = C(0x2c3f78);
+const HEMI_GROUND_DAY = C(0x80714c), HEMI_GROUND_NIGHT = C(0x141c22);
 const MIST_DAY = C(0xd8dfdf), MIST_NIGHT = C(0x1c2532);
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -206,7 +206,7 @@ export class Atmosphere {
     if (e > 0) {
       this.lightDir.copy(this.sunDir);
       this.lightColor.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0.02, 0.45, e));
-      this.lightIntensity = 2.3 * smooth(0, 0.22, e) * (1 - 0.82 * smooth(0.45, 1, dull));
+      this.lightIntensity = 2.75 * smooth(0, 0.22, e) * (1 - 0.82 * smooth(0.45, 1, dull));
     } else {
       this.lightDir.set(-this.sunDir.x, Math.max(0.4, -this.sunDir.y), -this.sunDir.z).normalize();
       this.lightColor.copy(MOON);
@@ -223,7 +223,7 @@ export class Atmosphere {
     this.hemiSky.copy(HEMI_SKY_NIGHT).lerp(HEMI_SKY_DAY, day).lerp(grey, dull * 0.5);
     this.hemiGround.copy(HEMI_GROUND_NIGHT).lerp(HEMI_GROUND_DAY, day);
     // Night is a deep blue you can still drive in, not black.
-    this.hemiIntensity = (0.62 + 0.68 * day) * (1 - 0.22 * this.rain) + this.flash * 2.2;
+    this.hemiIntensity = (0.62 + 0.56 * day) * (1 - 0.22 * this.rain) + this.flash * 2.2;
 
     // Thick mist closes the view to a couple of hundred metres; rain hazes the distance.
     this.haze = Math.max(smooth(0, 0.6, this.mist), this.rain * 0.45);

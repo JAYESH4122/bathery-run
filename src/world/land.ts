@@ -211,7 +211,7 @@ export class Land {
     const n = valueNoise(x, z, 55) * 0.6 + valueNoise(x + 17, z + 5, 9) * 0.4;
     out.multiplyScalar(0.82 + n * 0.36);
     // Red laterite soil shows on steep banks and along road verges.
-    const bare = Math.max(smoother((slope - 0.38) / 0.3), (1 - smoother((roadEdge - 0.6) / 2.6)) * 0.85);
+    const bare = Math.max(smoother((slope - 0.38) / 0.3), (1 - smoother((roadEdge - 0.4) / 1.8)) * 0.6);
     if (bare > 0) out.lerp(LATERITE, bare * (0.75 + n * 0.25));
     if (waterT < 1) out.lerp(WET, (1 - waterT) * 0.7);
     return out;

@@ -18,7 +18,9 @@ export function loadLand(): Land {
   const bin = file('terrain.bin');
   const base = Heightmap.fromBinary(json('terrain.json'), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
   const roads = new RoadNetwork(json('roads.json'));
-  return new Land(base, roads, new Water(json('water.json')), json('zones.json'), new Uint8Array(file('zones.bin')));
+  const land = new Land(base, roads, new Water(json('water.json')), json('zones.json'), new Uint8Array(file('zones.bin')));
+  land.sites = json('landmarks.json').sites;
+  return land;
 }
 
 export function loadTown(land: Land): Town {

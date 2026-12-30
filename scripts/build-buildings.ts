@@ -17,6 +17,7 @@ import { simplify, type Pt } from './lib/lines.ts';
 import { BUILDING_KINDS } from '../src/world/buildingKinds.ts';
 import { RoadNetwork } from '../src/world/roads.ts';
 import { Water } from '../src/world/water.ts';
+import { siteDistance, type Site } from '../src/world/sites.ts';
 
 type Raw = { id: string; kind: string; class: string; height: number | null; floors: number | null; osm: boolean; ring: number[] };
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,11 @@ const raw = JSON.parse(readFileSync(resolve(here, '../data/raw/buildings.json'),
 const world = (name: string) => JSON.parse(readFileSync(resolve(here, '../public/world', name), 'utf8'));
 const roads = new RoadNetwork(world('roads.json'));
 const water = new Water(world('water.json'));
+
+// Landmark plots stay empty: the hand-built models stand there (world:landmarks runs first).
+const landmarks = world('landmarks.json') as { sites: Site[]; clearings: [number, number, number][] };
+const onLandmark = (x: number, z: number) =>
+  landmarks.sites.some((s) => siteDistance(s, x, z) < 1.5) || landmarks.clearings.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
 const MIN_AREA = 14;
 /** Walls keep at least this far from the edge of a carriageway. */
@@ -56,7 +62,7 @@ function clearance(p: Pt[]) {
   return min;
 }
 
-const dropped = { sliver: 0, road: 0, water: 0, shelter: 0 };
+const dropped = { sliver: 0, road: 0, water: 0, shelter: 0, landmark: 0 };
 let shrunk = 0, verts = 0;
 const out: number[] = []; // little-endian bytes
 const u32 = (v: number) => out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
@@ -80,6 +86,10 @@ for (const b of raw.buildings) {
   }
   if (area(s) < 0) s.reverse();
   const cx = s.reduce((a, v) => a + v[0], 0) / s.length, cz = s.reduce((a, v) => a + v[1], 0) / s.length;
+  if (onLandmark(cx, cz) || s.some(([x, z]) => onLandmark(x, z))) {
+    dropped.landmark++;
+    continue;
+  }
   if (water.carve(cx, cz, wprobe).depth > 0) {
     dropped.water++;
     continue;
@@ -132,7 +142,7 @@ writeFileSync(
 );
 console.log(`Footprints in file : ${raw.buildings.length}`);
 console.log(`Kept               : ${count} (${shrunk} pulled back from a road), ${(verts / count).toFixed(1)} corners on average`);
-console.log(`Dropped            : ${dropped.sliver} slivers, ${dropped.road} on a road, ${dropped.water} in water, ${dropped.shelter} shelters/roofs`);
+console.log(`Dropped            : ${dropped.sliver} slivers, ${dropped.road} on a road, ${dropped.water} in water, ${dropped.shelter} shelters/roofs, ${dropped.landmark} on landmark plots`);
 console.log(`By kind            : ${BUILDING_KINDS.map((k, i) => `${k} ${kinds[i]}`).join(', ')}`);
 console.log(`Bus stops          : ${stops.length}`);
 console.log(`buildings.bin      : ${((out.length + 4) / 1024).toFixed(0)} KB`);

@@ -23,6 +23,8 @@ export class Minimap {
   block: MapDot | null = null;
   private tick = 0;
 
+  /** Landmark plots to draw. */
+  places: { x: number; z: number; w: number; d: number; heading: number }[] = [];
   constructor(canvas: HTMLCanvasElement, land: Land) {
     const ratio = Math.min(2, devicePixelRatio || 1);
     this.size = Math.round(canvas.clientWidth * ratio) || 168;
@@ -106,6 +108,16 @@ export class Minimap {
         for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
         g.stroke();
       }
+    }
+    // Landmarks: their plots, in a quiet brick red.
+    g.fillStyle = '#b06a4f';
+    for (const s of this.places) {
+      if (Math.abs(s.x - x) > 400 || Math.abs(s.z - z) > 400) continue;
+      g.save();
+      g.translate(s.x, s.z);
+      g.rotate(s.heading);
+      g.fillRect(-s.w / 2, -s.d / 2, s.w, s.d);
+      g.restore();
     }
     if (dots) {
       g.fillStyle = '#3d4f5c';

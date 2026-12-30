@@ -1,3 +1,4 @@
+import { levelled, siteDistance, type Site } from './sites';
 import * as THREE from 'three';
 import { SURFACES, type GroundSample } from '../vehicle/config';
 import { Heightmap, smoother, type HeightmapMeta } from './heightmap';
@@ -43,6 +44,8 @@ export class Land {
   readonly datum: number;
   /** Set once the town is loaded: true where a building stands, so nothing grows through a roof. */
   blocked?: (x: number, z: number) => boolean;
+  /** Landmark plots: the ground is level on each and eases back to natural around it. */
+  sites: Site[] = [];
   private readonly zoneGrid: Uint8Array;
   private readonly rc: Carve = { t: 1, y: 0, edge: 1e9 };
   private readonly wc: WaterCarve = { t: 1, y: 0, depth: 0 };
@@ -76,7 +79,10 @@ export class Land {
       get('zones.json').then((r) => r.json() as Promise<ZoneFile>),
       get('zones.bin').then((r) => r.arrayBuffer()),
     ]);
-    return new Land(Heightmap.fromBinary(meta, bin), roads, new Water(water), zoneMeta, new Uint8Array(zones));
+    const land = new Land(Heightmap.fromBinary(meta, bin), roads, new Water(water), zoneMeta, new Uint8Array(zones));
+    const marks = await fetch(dir + 'landmarks.json');
+    if (marks.ok) land.sites = ((await marks.json()) as { sites: Site[] }).sites;
+    return land;
   }
 
   /** Natural ground before roads and water: the smoothed DEM plus a little small-scale relief. */
@@ -87,6 +93,7 @@ export class Land {
   /** True ground height: natural ground, cut by water, benched flat under roads. */
   heightAt(x: number, z: number): number {
     let h = this.natural(x, z);
+    if (this.sites.length) h = levelled(this.sites, x, z, h);
     const w = this.water.carve(x, z, this.wc);
     if (w.t < 1) h = w.y + (h - w.y) * w.t;
     const r = this.roads.carve(x, z, this.rc);
@@ -147,6 +154,13 @@ export class Land {
     if (edge < 0.15) {
       out.surface = this.roads.surfaceAt(x, z);
       return;
+    }
+    // A bus stand's yard is concrete.
+    for (const s of this.sites) {
+      if (s.kind === 'busstand' && Math.abs(x - s.x) < 60 && Math.abs(z - s.z) < 60 && siteDistance(s, x, z) < 0) {
+        out.surface = SURFACES.asphalt;
+        return;
+      }
     }
     out.surface = this.water.carve(x, z, this.wc).depth > 0.05 ? SURFACES.water : SURFACES.ground;
   };

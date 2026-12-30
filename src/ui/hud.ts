@@ -19,6 +19,8 @@ export class Hud {
   private lastAlt = -1;
   /** Real elevation of game height 0, metres above sea level. */
   datum = 0;
+  /** Name of the landmark at a point, if one is close: it takes the road's place on the banner. */
+  place?: (x: number, z: number) => string;
   private readonly drift = $('drift');
   private readonly toastEl = $('toast');
   private readonly hint = $('hint');
@@ -59,7 +61,7 @@ export class Hud {
       this.roadTimer = 0.3;
       const p = car.body.translation();
       const hit = this.roads.nearest(p.x, p.z, 14);
-      const name = hit?.seg.name ?? '';
+      const name = this.place?.(p.x, p.z) || (hit?.seg.name ?? '');
       if (name !== this.lastRoad) this.road.textContent = this.lastRoad = name;
       const alt = Math.round(p.y + this.datum);
       if (alt !== this.lastAlt) this.alt.textContent = `${(this.lastAlt = alt)} m`;

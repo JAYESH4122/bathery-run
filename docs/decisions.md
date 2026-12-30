@@ -363,3 +363,26 @@ at any pace, and lost most of the payasam at 55 km/h.
 - **The film pipeline is full-preset only.** Phones and `?low` draw straight
   to the screen; `?post=0` switches it off anywhere.
 - **Landmarks move to the milestone after this one.**
+
+## Milestone 6: landmarks
+
+- **Placeholders, said plainly.** No `/reference` photos exist, so the six
+  landmarks are the right kind of building in the regional style on the real
+  spot, not likenesses. The credits say so.
+- **Six places: the Jain temple, the town bus stand, a cathedral, an Amman
+  temple, a mosque and the municipal stadium.** One church, one temple and
+  one mosque, chosen from those with outlines in the map data.
+- **The Jain temple's position comes from Overture places (Meta, CDLA
+  Permissive 2.0)** because OpenStreetMap's extract has no outline for it.
+  The licence is clear and it is credited. The point is approximate, so the
+  plot is slid 36 m to stand by the main road.
+- **Plots are levelled in the land itself**, before roads and water are cut.
+  One change, and the terrain mesh, physics, trees and walkers all follow.
+- **Models are code, one mesh each**, built from a small kit. Solid parts
+  are box colliders, so the jeep stops at walls and can stand on a platform.
+- **The bus stand keeps its real service road.** Its yard is paved under
+  the road and every taller piece is left out where a road runs.
+- **Worship places are closed and walled.** The temple gate is shut; no
+  mission goes near any of them.
+- **Landmark names replace the street name on the banner** when you are
+  within 25 m, and plots are drawn on the minimap.

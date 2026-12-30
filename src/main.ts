@@ -17,6 +17,8 @@ import { Pedestrians } from './traffic/pedestrians';
 import { Traffic } from './traffic/traffic';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
+import { Landmarks } from './world/landmarks';
+import { vehicleKinds } from './traffic/models';
 import { MissionUi } from './ui/missionUi';
 import { JEEP, setWetness } from './vehicle/config';
 import { VehicleEffects } from './vehicle/effects';
@@ -64,7 +66,7 @@ async function boot() {
   const [, roads] = await Promise.all([RAPIER.init(), RoadNetwork.load('./world/roads.json')]);
   const land = await Land.load('./world/', roads);
   const [town, signs] = await Promise.all([Town.load('./world/', land), buildSignAtlas(low ? 512 : 1024)]);
-  land.blocked = (x, z) => town.inside(x, z, 1.2);
+  land.blocked = (x, z) => town.inside(x, z, 1.2) || landmarks.inside(x, z, 1);
 
   // ---- Physics world: the ground arrives tile by tile from the terrain ----
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -112,12 +114,17 @@ async function boot() {
 
   const input = new Input($('touch'));
   const hud = new Hud(car, roads, input);
+  hud.place = (x, z) => landmarks.near(x, z, 25)?.name ?? '';
   hud.datum = land.datum;
   const mixer = new Mixer();
   const audio = new EngineAudio(mixer);
   const ambience = new Ambience(mixer);
   const sfx = new Sfx(mixer);
   const music = new Music(mixer);
+
+  // ---- Landmarks: always present, each on its own levelled plot ----
+  const landmarks = new Landmarks(land, { rapier: RAPIER, world }, vehicleKinds().find((k) => k.id === 'bus')?.geometry);
+  scene.add(landmarks.group);
 
   // ---- The job ----
   const graph = new RoadGraph(roads);
@@ -128,7 +135,7 @@ async function boot() {
   const traffic = new Traffic(land, graph, { count: view.traffic, stops: town.meta.stops }, RAPIER, world);
   scene.add(traffic.group);
   const urban = (x: number, z: number) => land.zoneAt(x, z) === 3 || Math.hypot(x, z) < 500;
-  const footpaths = buildFootpaths(land, urban, (x, z) => town.inside(x, z, 0.1), fade);
+  const footpaths = buildFootpaths(land, urban, (x, z) => town.inside(x, z, 0.1) || landmarks.inside(x, z, 0.5), fade);
   scene.add(footpaths.group);
   const rain = new Rain(low ? 1600 : 4200);
   scene.add(rain.mesh);
@@ -137,7 +144,7 @@ async function boot() {
   const carLights = new VehicleLights(land, view.traffic + 2);
   scene.add(lamps, carLights.group);
   const lit: { x: number; y: number; z: number; heading: number; length: number; width: number }[] = [];
-  const people = new Pedestrians(land, graph, { count: view.people, blocked: (x, z) => town.inside(x, z, 0.35), busy: urban });
+  const people = new Pedestrians(land, graph, { count: view.people, blocked: (x, z) => town.inside(x, z, 0.35) || landmarks.inside(x, z, 0.6), busy: urban });
   scene.add(people.mesh);
   // People waiting at the bus shelters, and the two who are waiting for you.
   town.shelters.forEach(([x, z, bx, bz], i) => {
@@ -544,6 +551,7 @@ async function boot() {
     }
     chase.snap();
     minimap = new Minimap($<HTMLCanvasElement>('minimap'), land);
+    minimap.places = landmarks.sites;
     traffic.populate(curPos.x, curPos.z);
     people.populate(curPos.x, curPos.z);
     mission.start();

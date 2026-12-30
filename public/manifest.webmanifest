@@ -1,0 +1,12 @@
+{
+  "name": "Bathery Run",
+  "short_name": "Bathery Run",
+  "description": "An open-world jeep game on the real roads of Sulthan Bathery, Wayanad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#17251d",
+  "theme_color": "#1f3b2d",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

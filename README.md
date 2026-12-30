@@ -1,14 +1,17 @@
 # Bathery Run
 
 An open-world jeep game set on the real roads of Sulthan Bathery, Wayanad.
-Currently at **milestone 6: landmarks**. Seven real places now stand on their
-real spots: the Jain Temple, the Town Bus Stand, the KSRTC Bus Station, St. Mary's Cathedral, Sree
-Mariyamman Temple, Vellimad Juma Masjid and the Municipal Stadium. They are
-placeholders in the regional style until reference photos arrive, not
-likenesses. Their names show on the street banner as you pass and their plots
-on the minimap. This sits on milestone 5's time of day, weather and sound
-(`T` steps the time and `Y` the weather, or `?time=19&weather=rain`) and
-milestone 4's delivery mission, traffic and pedestrians.
+All seven milestones of the brief are in. There are four jobs, each asking
+for a different kind of careful driving: The Payasam Run, Match Day, Eggs
+Before Breakfast and The Last Bus. Stars earned on them add up to a
+reputation that opens the next job, fares add up in rupees, and the seven
+landmarks are there to be found. Progress and settings are saved in the
+browser. A first drive is talked through in five short prompts.
+
+Seven real places stand on their real spots (the Jain Temple, the Town Bus
+Stand, the KSRTC Bus Station, St. Mary's Cathedral, Sree Mariyamman Temple,
+Vellimad Juma Masjid and the Municipal Stadium). They are stand-ins in the
+regional style until reference photos arrive, not likenesses.
 
 ## Run it
 
@@ -29,6 +32,28 @@ npm run dev        # then open the URL it prints
 
 Controls: W A S D or arrows, Space handbrake, R reset, C camera, M mute,
 P pause. Gamepad and touch are supported.
+
+Settings (start screen or pause menu) cover graphics detail and five
+accessibility options: reduced motion, larger text, high-contrast display,
+relaxed timers and slower dialogue.
+
+## Put it on the web
+
+The game is a static site: no server code, and no network calls once loaded.
+
+```bash
+npm run build
+```
+
+Upload the `dist/` folder to any static host. All paths are relative, so it
+works from a sub-folder as well as from the root of a domain.
+
+- **Vercel**: `vercel.json` is included; importing the repository is enough.
+- **Netlify, Cloudflare Pages**: build command `npm run build`, output `dist`.
+- **GitHub Pages**: publish `dist/` (for example from a `gh-pages` branch, or
+  with the "Deploy static content" starter workflow pointed at `dist`).
+
+The whole first load is about 6 MB before compression.
 
 ## Map data
 

@@ -42,6 +42,10 @@ export interface Result {
   ending: Ending;
   title: string;
   story: string;
+  /** Which job this was, and what its load is called on the result card. */
+  jobId: string;
+  jobTitle: string;
+  cargoLabel: string;
   cargo: number;
   seconds: number;
   late: number;
@@ -60,7 +64,12 @@ export interface MissionHost {
   /** The tree comes down / is cleared away. `angle` is the road's direction there. */
   tree(t: { x: number; z: number; dx: number; dz: number; halfWidth: number } | null): void;
   finished(r: Result): void;
+  /** A job that happens at a set hour, in set weather (null: back to how it was). */
+  setting?(s: { hour: number; weather: 'clear' | 'mist' | 'rain' } | null): void;
 }
+
+/** How a load behaves. Unset values fall back to the payasam's. */
+export interface CargoTune { rim?: number; rate?: number; joltAt?: number; joltRate?: number }
 
 const G = 9.81;
 
@@ -83,6 +92,11 @@ export class Cargo {
   /** Percent lost per second, per g-squared over the rim. */
   static rate = 60;
 
+  constructor(private readonly tune: CargoTune = {}) {}
+  private get rim() {
+    return this.tune.rim ?? Cargo.rim;
+  }
+
   reset() {
     this.level = 100;
     this.sx = this.sz = this.svx = this.svz = 0;
@@ -91,7 +105,7 @@ export class Cargo {
 
   /** 0..1+: how close the payasam is to the rim. Over 1 it is spilling. */
   get slosh() {
-    return Math.hypot(this.sx, this.sz) / Cargo.rim;
+    return Math.hypot(this.sx, this.sz) / this.rim;
   }
 
   update(dt: number, m: Motion) {
@@ -114,11 +128,12 @@ export class Cargo {
     this.svz += (w * w * (az - this.sz) - damp * this.svz) * dt;
     this.sx += this.svx * dt;
     this.sz += this.svz * dt;
-    const over = Math.hypot(this.sx, this.sz) - Cargo.rim;
+    const over = Math.hypot(this.sx, this.sz) - this.rim;
     // Quadratic: a lap over the rim costs little, a wave costs a lot.
-    const slop = over > 0 ? over * over * Cargo.rate * dt : 0;
+    const slop = over > 0 ? over * over * (this.tune.rate ?? Cargo.rate) * dt : 0;
     // Bumps and landings throw some straight up and out.
-    const jolt = Math.abs(ay) > 1.1 ? (Math.abs(ay) - 1.1) * 9 * dt : 0;
+    const joltAt = this.tune.joltAt ?? 1.1;
+    const jolt = Math.abs(ay) > joltAt ? (Math.abs(ay) - joltAt) * (this.tune.joltRate ?? 9) * dt : 0;
     this.lostToSlosh += slop;
     this.lostToBumps += jolt;
     this.level = Math.max(0, this.level - slop - jolt);
@@ -127,6 +142,9 @@ export class Cargo {
 
 export class PayasamRun {
   phase: Phase = 'idle';
+  readonly info = { id: 'payasam', title: 'The Payasam Run', cargoLabel: 'Payasam', loadWord: 'Payasam delivered' };
+  /** Time allowance multiplier (the relaxed-timers setting). */
+  relax = 1;
   readonly cargo = new Cargo();
   /** Seconds since the pots were loaded. */
   clock = 0;
@@ -156,7 +174,7 @@ export class PayasamRun {
   }
   /** Seconds left before lunch (negative when late). Only meaningful once loaded. */
   get timeLeft() {
-    return RULES.timeLimit - this.clock;
+    return RULES.timeLimit * this.relax - this.clock;
   }
   /** 0..1 while loading or unloading. */
   get holdProgress() {
@@ -169,6 +187,10 @@ export class PayasamRun {
   /** Where the jeep stops to load, for restarting from the shop. */
   get pickupPoint() {
     return this.pickup;
+  }
+
+  get dropPoint() {
+    return this.hall;
   }
 
   /** Take the job. `fromShop`: skip the drive to the shop and start loaded (a retry). */
@@ -318,6 +340,7 @@ export class PayasamRun {
       late: ['Lunch went ahead', 'The wedding lunch finished with bananas instead of payasam. Nobody is angry; the couple laughed about it. Ammini chechi says the road is the road, and to come by tomorrow.'],
     };
     this.result = {
+      jobId: this.info.id, jobTitle: this.info.title, cargoLabel: this.info.loadWord,
       ending, title: text[ending][0], story: text[ending][1], cargo, seconds: this.clock, late, fare, tip,
       stars: ending === 'great' ? 3 : ending === 'enough' ? (late === 0 && cargo >= 60 ? 2 : 1) : 0,
     };

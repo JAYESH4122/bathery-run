@@ -3,6 +3,7 @@ import { PEDAL_RAMP } from '../src/input/ramp';
 import { setWetness } from '../src/vehicle/config';
 import { Cargo, PayasamRun, PLACES, RULES, type Line, type MissionHost, type Result } from '../src/mission/payasamRun';
 import { RoadGraph, type Route } from '../src/world/routing';
+import { DELIVERIES, Delivery, type Job } from '../src/mission/jobs';
 import { DT, makeWorld } from './world';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
@@ -35,7 +36,7 @@ describe('routing', () => {
 });
 
 /** Plays the mission with a scripted driver who follows the guide line. */
-export function play(cruiseKmh: number, opts: { rough?: boolean; keys?: boolean; maxSeconds?: number } = {}) {
+export function play(cruiseKmh: number, opts: { rough?: boolean; keys?: boolean; maxSeconds?: number; job?: (host: MissionHost) => Job; fromPickup?: boolean } = {}) {
   const log: string[] = [];
   let route: Route | null = null, result: Result | null = null, treeDown = false;
   const host: MissionHost = {
@@ -46,16 +47,23 @@ export function play(cruiseKmh: number, opts: { rough?: boolean; keys?: boolean;
     tree: (t) => (treeDown = !!t),
     finished: (r) => (result = r),
   };
-  const mission = new PayasamRun(graph, host);
+  const mission: Job = opts.job ? opts.job(host) : new PayasamRun(graph, host);
   const start = w.land.roads.nearest(0, 0, 1e6, 6)!;
-  w.setDown(start.x, start.z, Math.atan2(start.dx, -start.dz));
+  if (opts.fromPickup) {
+    // As the game does on a retry: outside the pickup, facing the way the line leads.
+    const p = mission.pickupPoint, hit = w.land.roads.nearest(p.x, p.z, 60)!, d = mission.dropPoint;
+    const r = graph.route(p.x, p.z, d.x, d.z);
+    let heading = Math.atan2(hit.dx, -hit.dz);
+    if (r && r.pts.length > 3 && (r.pts[2] - r.pts[0]) * hit.dx + (r.pts[3] - r.pts[1]) * hit.dz < 0) heading += Math.PI;
+    w.setDown(p.x, p.z, heading);
+  } else w.setDown(start.x, start.z, Math.atan2(start.dx, -start.dz));
   w.step(0.5);
-  mission.start();
+  mission.start(opts.fromPickup);
   const car = w.car;
   let t = 0, minUp = 1, sawTree = false, pickedAt = -1;
   let lastLevel = 100, lastInput = 'coasting', keyT = 0, keyB = 0;
   const split: Record<string, number> = { braking: 0, turning: 0, accelerating: 0, coasting: 0 };
-  const goalOf = () => (mission.phase === 'toPickup' || mission.phase === 'loading' ? PLACES.pickup : PLACES.hall);
+  const goalOf = () => (opts.job ? (mission.phase === 'toPickup' || mission.phase === 'loading' ? mission.pickupPoint : mission.dropPoint) : mission.phase === 'toPickup' || mission.phase === 'loading' ? PLACES.pickup : PLACES.hall);
   for (; t < (opts.maxSeconds ?? 900) && mission.active; t += DT) {
     const p = car.body.translation(), v = car.body.linvel();
     mission.update(DT, { x: p.x, z: p.z, vx: v.x, vy: v.y, vz: v.z });
@@ -173,6 +181,55 @@ describe('The Payasam Run', () => {
     console.log(`slow: ${r.ending}, ${r.cargo}% left, ${r.seconds.toFixed(0)} s`);
     expect(['late', 'enough']).toContain(r.ending);
     expect(r.stars).toBeLessThan(3);
+  }, 240_000);
+});
+
+describe('the other jobs', () => {
+  const make = (id: string) => (host: MissionHost) => new Delivery(DELIVERIES.find((d) => d.id === id)!, graph, w.land.sites, host);
+  const limit = (id: string) => DELIVERIES.find((d) => d.id === id)!.timeLimit;
+
+  it('Match Day: a brisk driver makes kick-off, a dawdler does not', () => {
+    const brisk = play(62, { job: make('matchday'), fromPickup: true }).result!;
+    const keys = play(58, { job: make('matchday'), fromPickup: true, keys: true }).result!;
+    const slow = play(30, { job: make('matchday'), fromPickup: true }).result!;
+    console.log(`match day: brisk ${brisk.ending} ${brisk.cargo}% ${brisk.seconds.toFixed(0)} s of ${limit('matchday')}; keys ${keys.ending} ${keys.cargo}% ${keys.seconds.toFixed(0)} s; slow ${slow.ending} ${slow.seconds.toFixed(0)} s`);
+    expect(brisk.ending).toBe('great');
+    expect(brisk.seconds).toBeGreaterThan(limit('matchday') * 0.6);
+    expect(['great', 'enough']).toContain(keys.ending);
+    expect(slow.stars).toBeLessThan(3);
+  }, 240_000);
+
+  it('Eggs Before Breakfast: steady wins, flat out over the bumps breaks eggs', () => {
+    const steady = play(50, { job: make('eggs'), fromPickup: true }).result!;
+    const keys = play(46, { job: make('eggs'), fromPickup: true, keys: true }).result!;
+    const rough = play(85, { job: make('eggs'), fromPickup: true, rough: true }).result!;
+    console.log(`eggs: steady ${steady.ending} ${steady.cargo}% ${steady.seconds.toFixed(0)} s of ${limit('eggs')}; keys ${keys.ending} ${keys.cargo}% ${keys.seconds.toFixed(0)} s; rough ${rough.ending} ${rough.cargo}% ${rough.seconds.toFixed(0)} s`);
+    expect(steady.ending).toBe('great');
+    expect(steady.seconds).toBeGreaterThan(limit('eggs') * 0.55);
+    expect(['great', 'enough']).toContain(keys.ending);
+    expect(rough.cargo).toBeLessThan(steady.cargo - 10);
+  }, 360_000);
+
+  it('The Last Bus: gentle on a wet road gets her home asleep, rough does not', () => {
+    setWetness(1);
+    try {
+      const gentle = play(44, { job: make('lastbus'), fromPickup: true }).result!;
+      const keys = play(40, { job: make('lastbus'), fromPickup: true, keys: true }).result!;
+      const rough = play(75, { job: make('lastbus'), fromPickup: true, rough: true }).result!;
+      console.log(`last bus: gentle ${gentle.ending} ${gentle.cargo}% ${gentle.seconds.toFixed(0)} s of ${limit('lastbus')}; keys ${keys.ending} ${keys.cargo}% ${keys.seconds.toFixed(0)} s; rough ${rough.ending} ${rough.cargo}% ${rough.seconds.toFixed(0)} s`);
+      expect(gentle.ending).toBe('great');
+      expect(gentle.seconds).toBeGreaterThan(limit('lastbus') * 0.55);
+      expect(['great', 'enough']).toContain(keys.ending);
+      expect(rough.ending).not.toBe('great');
+    } finally {
+      setWetness(0);
+    }
+  }, 360_000);
+
+  it('can be taken from anywhere: the drive to the pickup works too', () => {
+    const run = play(55, { job: make('matchday') });
+    expect(run.pickedAt).toBeGreaterThan(10);
+    expect(run.result).not.toBeNull();
   }, 240_000);
 });
 

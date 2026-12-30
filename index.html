@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#1f3b2d" />
     <title>Bathery Run</title>
+    <meta name="description" content="An open-world jeep game on the real roads of Sulthan Bathery, Wayanad. Take jobs, drive carefully, and build a name in town." />
+    <meta property="og:title" content="Bathery Run" />
+    <meta property="og:description" content="A jeep, a hill town, and a wedding lunch that will not wait. Drive the real roads of Sulthan Bathery." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
@@ -18,11 +24,13 @@
         <div class="job-hold"><i id="jobHold"></i></div>
         <div class="job-meters" id="jobMeters" hidden>
           <span class="clock" id="jobClock" title="Time until lunch is served">0:00</span>
-          <span class="pot" id="pot" title="Payasam left"><i id="potFill"></i></span>
+          <span class="pot-label" id="potLabel">Payasam</span>
+          <span class="pot" id="pot"><i id="potFill"></i></span>
           <span class="pot-pct" id="potPct">100%</span>
         </div>
       </div>
       <div class="talk" id="talk" role="status" aria-live="polite"><b id="talkWho"></b><span id="talkText"></span></div>
+      <div class="coach" id="coach" role="status" aria-live="polite"></div>
       <div class="drift" id="drift"></div>
       <div class="toast" id="toast" role="status"></div>
       <div class="dash">
@@ -56,7 +64,9 @@
         <h1>Bathery Run</h1>
         <p class="ml" lang="ml">ബത്തേരി റൺ</p>
         <p class="lede">Your first day as a jeep driver in Sulthan Bathery. A wedding lunch, three open pots of payasam, and a town full of autos and buses in the way.</p>
+        <p class="save-line" id="saveLine" hidden></p>
         <button id="startBtn" class="primary" disabled>Loading…</button>
+        <span class="start-links"><button id="newGame" class="link" hidden>New game</button> <button id="startSettings" class="link">Settings</button></span>
         <div class="controls">
           <div>
             <h2>Keyboard</h2>
@@ -88,7 +98,7 @@
       </div>
     </div>
 
-    <div id="credits" class="screen" hidden>
+    <div id="credits" class="screen" role="dialog" aria-modal="true" aria-label="Credits" hidden>
       <div class="panel">
         <h1 class="small">Credits</h1>
         <h2>Map</h2>
@@ -129,25 +139,29 @@
         <p>three.js (MIT) · Rapier physics by Dimforge (Apache-2.0) · Vite (MIT) · lil-gui (MIT)</p>
         <h2>Sound and music</h2>
         <p>All sound and music is synthesised by the game as it runs. The music is original and generated note by note; no recordings or existing compositions are used.</p>
+        <h2>Your data</h2>
+        <p>Your progress and settings are kept in this browser only. Nothing is sent anywhere, and the game makes no network calls once it has loaded.</p>
         <h2>Game</h2>
-        <p>A love letter to Sulthan Bathery. Jeep and art in this build are placeholders.</p>
+        <p>A love letter to Sulthan Bathery. The jeep, the buildings and the landmark models are stand-ins made in code, to be replaced as reference photos arrive.</p>
         <button id="creditsBack" class="primary">Back</button>
       </div>
     </div>
 
-    <div id="end" class="screen" hidden>
+    <div id="end" class="screen" role="dialog" aria-modal="true" aria-label="Job result" hidden>
       <div class="panel narrow end">
-        <p class="kicker">The Payasam Run</p>
+        <p class="kicker" id="endKicker">The Payasam Run</p>
         <p class="stars" id="endStars"></p>
         <h1 class="small" id="endTitle"></h1>
         <p id="endStory"></p>
         <dl id="endStats"></dl>
+        <p class="end-news" id="endNews" hidden></p>
         <button id="endAgain" class="primary">Try again</button>
+        <button id="endJobs" class="link">Job board</button>
         <button id="endRoam" class="link">Drive on</button>
       </div>
     </div>
 
-    <div id="pause" class="screen" hidden>
+    <div id="pause" class="screen" role="dialog" aria-modal="true" aria-label="Paused" hidden>
       <div class="panel narrow">
         <h1 class="small">Paused</h1>
         <button id="resumeBtn" class="primary">Resume</button>
@@ -157,8 +171,44 @@
           <span>Time</span><button id="setTime" class="chip">8:00 am</button>
           <span>Weather</span><button id="setWeather" class="chip">As it comes</button>
         </div>
-        <button id="restartJob" class="link">Restart the job</button>
+        <button id="pauseJobs" class="primary second">Job board</button>
+        <button id="restartJob" class="link">Restart this job</button>
+        <button id="pauseSettings" class="link">Settings</button>
         <button id="pauseCredits" class="link">Credits</button>
+      </div>
+    </div>
+
+    <div id="jobs" class="screen" role="dialog" aria-modal="true" aria-label="Job board" hidden>
+      <div class="panel">
+        <p class="kicker">Job board</p>
+        <h1 class="small" id="rankTitle">New driver</h1>
+        <p class="tally" id="tally"></p>
+        <ul class="job-list" id="jobList"></ul>
+        <button id="jobsBack" class="primary">Back</button>
+      </div>
+    </div>
+
+    <div id="settings" class="screen" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+      <div class="panel narrow wide">
+        <h1 class="small">Settings</h1>
+        <h2>Graphics</h2>
+        <div class="settings">
+          <span id="qualityLabel">Detail</span><button id="setQuality" class="chip" aria-describedby="qualityNote">Automatic</button>
+        </div>
+        <p class="note" id="qualityNote">Takes effect the next time the game loads.</p>
+        <h2>Accessibility</h2>
+        <div class="toggles">
+          <label><input type="checkbox" id="optMotion" /> <span><b>Reduce motion</b> No camera shake or speed zoom.</span></label>
+          <label><input type="checkbox" id="optText" /> <span><b>Larger text</b> Bigger words on the screen while driving.</span></label>
+          <label><input type="checkbox" id="optContrast" /> <span><b>High contrast</b> Solid backgrounds and stronger colours on the display.</span></label>
+          <label><input type="checkbox" id="optTimers" /> <span><b>Relaxed timers</b> Half as much time again on every job.</span></label>
+          <label><input type="checkbox" id="optTalk" /> <span><b>Slower dialogue</b> Spoken lines stay up longer.</span></label>
+        </div>
+        <h2>Progress</h2>
+        <p class="note" id="saveNote"></p>
+        <button id="replayTips" class="link">Show the driving tips again</button>
+        <button id="resetProgress" class="link danger">Reset progress</button>
+        <button id="settingsBack" class="primary">Back</button>
       </div>
     </div>
 

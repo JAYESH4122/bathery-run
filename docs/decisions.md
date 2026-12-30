@@ -393,3 +393,35 @@ at any pace, and lost most of the payasam at 55 km/h.
 - **KSRTC Bus Station added as a seventh landmark.** It is a public
   transport station, so its real name is used. It has its own model rather
   than a copy of the town stand.
+
+## Milestone 7: content and polish
+
+- **Three new jobs as data, one class.** `Delivery` reads a job description:
+  stops, clock, how the load behaves, the lines, the endings. The Payasam Run
+  keeps its own class because of the fallen tree.
+- **Each job tests a different habit.** Payasam: smooth inputs. Match Day:
+  pace. Eggs: slowing for rough ground. The Last Bus: gentleness on a wet
+  road at night. The same load model serves all four with different numbers.
+- **No job goes to a place of worship.** A test checks every stop is at
+  least 60 m from one.
+- **Reputation is the best stars on each job, added up.** Replaying can only
+  raise it. Jobs open at 1, 3 and 5 stars so one good run always opens the
+  next.
+- **Rupees are a running total, not a currency.** A shop would be a new
+  system; cut for now.
+- **Jobs are taken from a board in the pause menu.** You then drive to the
+  pickup. Job-givers standing in the world would be nicer and is left for
+  later.
+- **One save, in local storage, versioned and read defensively.** No
+  accounts, no network. Reset keeps settings.
+- **Onboarding is five prompts cleared by doing**, never a pause or a wall
+  of text. It can be replayed from settings.
+- **Accessibility options chosen for a driving game:** reduced motion,
+  larger text, high contrast, relaxed timers, slower dialogue. Reduced
+  motion follows the system setting on a first run.
+- **Graphics detail applies on the next load.** Switching it live would
+  mean rebuilding the world.
+- **Jobs with their own hour and weather** (dawn mist, night rain) set them
+  on start and put the old ones back once the screen is covered.
+- **Static hosting:** relative paths, an icon and a web manifest; no
+  service worker, so there is no stale-cache problem to manage.

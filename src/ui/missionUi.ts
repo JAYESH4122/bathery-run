@@ -1,4 +1,5 @@
-import type { Line, PayasamRun, Result } from '../mission/payasamRun';
+import type { Job } from '../mission/jobs';
+import type { Line, Result } from '../mission/payasamRun';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -18,7 +19,9 @@ export class MissionUi {
   private readonly talkText = $('talkText');
   private queue: Line[] = [];
   private lineTimer = 0;
-  private last = { clock: '', pct: -1, dist: '', late: false, hold: -1 };
+  private last = { clock: '', pct: -1, dist: '', late: false, hold: -1, label: '' };
+  /** Spoken lines stay up this many times longer (the slower-dialogue setting). */
+  talkScale = 1;
 
   say(lines: Line[]) {
     this.queue = [...lines];
@@ -30,13 +33,18 @@ export class MissionUi {
     this.panel.hidden = !text;
   }
 
-  update(dt: number, mission: PayasamRun, distance: number | null) {
+  update(dt: number, mission: Job, distance: number | null) {
+    if (mission.info.cargoLabel !== this.last.label) {
+      this.last.label = mission.info.cargoLabel;
+      $('potLabel').textContent = mission.info.cargoLabel;
+      this.pot.title = `${mission.info.cargoLabel} left`;
+    }
     // People talking: one line at a time.
     this.lineTimer -= dt;
     if (this.lineTimer <= 0) {
       const line = this.queue.shift();
       if (line) {
-        this.lineTimer = line.seconds;
+        this.lineTimer = line.seconds * this.talkScale;
         this.talkWho.textContent = line.phone ? `${line.who} · on the phone` : line.who;
         this.talkText.textContent = line.text;
         this.talk.classList.toggle('phone', !!line.phone);
@@ -74,54 +82,44 @@ export class MissionUi {
     }
   }
 
-  showResult(r: Result, onAgain: () => void, onRoam: () => void) {
+  /** `news`: what this run earned beyond the fare (a rank, a new job), already worded. */
+  showResult(r: Result, news: string[], best: { cargo: number; seconds: number; stars: number } | null, on: { again(): void; roam(): void; jobs(): void }) {
     const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+    $('endKicker').textContent = r.jobTitle;
     $('endStars').textContent = stars;
     $('endStars').setAttribute('aria-label', `${r.stars} of 3 stars`);
     $('endTitle').textContent = r.title;
     $('endStory').textContent = r.story;
-    const mins = `${Math.floor(r.seconds / 60)}:${String(Math.floor(r.seconds % 60)).padStart(2, '0')}`;
+    const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    const bestLine = best && best.stars > 0 ? `<dt>Your best</dt><dd>${'★'.repeat(best.stars)} ${best.cargo}% in ${clock(best.seconds)}</dd>` : '';
     $('endStats').innerHTML = `
-      <dt>Payasam delivered</dt><dd>${r.cargo}%</dd>
-      <dt>Time</dt><dd>${mins}${r.late > 0 ? ` (${Math.ceil(r.late)} s late)` : ''}</dd>
+      <dt>${r.cargoLabel}</dt><dd>${r.cargo}%</dd>
+      <dt>Time</dt><dd>${clock(r.seconds)}${r.late > 0 ? ` (${Math.ceil(r.late)} s late)` : ''}</dd>
       <dt>Fare</dt><dd>₹${r.fare}</dd>
-      <dt>Tip</dt><dd>₹${r.tip}</dd>${bestLine(r)}`;
+      <dt>Tip</dt><dd>₹${r.tip}</dd>${bestLine}`;
+    const newsEl = $('endNews');
+    newsEl.hidden = news.length === 0;
+    newsEl.textContent = news.join(' ');
     this.talk.classList.remove('on');
     this.queue = [];
     const screen = $('end');
     screen.hidden = false;
-    const again = $<HTMLButtonElement>('endAgain'), roam = $<HTMLButtonElement>('endRoam');
-    again.textContent = r.stars === 3 ? 'Run it again from the shop' : 'Try again from the shop';
+    const again = $<HTMLButtonElement>('endAgain'), roam = $<HTMLButtonElement>('endRoam'), jobs = $<HTMLButtonElement>('endJobs');
+    again.textContent = r.stars === 3 ? 'Run it again' : 'Try again from the pickup';
     const close = (fn: () => void) => () => {
       screen.hidden = true;
       fn();
     };
-    again.onclick = close(onAgain);
-    roam.onclick = close(onRoam);
-    (r.stars > 0 ? roam : again).focus();
+    again.onclick = close(on.again);
+    roam.onclick = close(on.roam);
+    jobs.onclick = close(on.jobs);
+    (r.stars > 0 ? jobs : again).focus();
   }
-}
 
-const BEST_KEY = 'bathery.payasam.best';
-
-/** Remember the best delivery on this device and say how this one compares. */
-function bestLine(r: Result): string {
-  if (r.stars === 0) return '';
-  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  let best: { cargo: number; seconds: number } | null = null;
-  try {
-    best = JSON.parse(localStorage.getItem(BEST_KEY) ?? 'null');
-  } catch {
-    // Private browsing or a mangled value: carry on without a record.
+  /** Stop anyone talking (a job was dropped). */
+  hush() {
+    this.queue = [];
+    this.lineTimer = 0;
+    this.talk.classList.remove('on');
   }
-  const beaten = !best || r.cargo > best.cargo || (r.cargo === best.cargo && r.seconds < best.seconds);
-  if (beaten) {
-    try {
-      localStorage.setItem(BEST_KEY, JSON.stringify({ cargo: r.cargo, seconds: r.seconds }));
-    } catch {
-      // Not saved; nothing else depends on it.
-    }
-    return best ? `<dt>Your best</dt><dd>New best!</dd>` : '';
-  }
-  return `<dt>Your best</dt><dd>${best!.cargo}% in ${clock(best!.seconds)}</dd>`;
 }

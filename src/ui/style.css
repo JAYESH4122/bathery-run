@@ -197,3 +197,82 @@ body.touch .talk { bottom: auto; top: max(10px, env(safe-area-inset-top)); left:
   .end .stars { font-size: 24px; margin: 0; }
   .end dl { grid-template-columns: auto auto auto auto; margin: 6px auto 8px; font-size: 14px; gap: 2px 18px; }
 }
+
+/* ---------- Milestone 7: job board, settings, onboarding, accessibility ---------- */
+.primary.second { display: block; margin: 10px auto 4px; background: var(--laterite); padding: 11px 26px; font-size: 15px; }
+.primary.second:hover { background: #c8553a; }
+.panel.narrow.wide { width: min(460px, 100%); text-align: left; }
+.panel.narrow.wide .primary { display: block; margin: 16px auto 0; }
+.panel.narrow .link { display: inline-block; margin: 2px 6px; min-height: 32px; }
+.start-links { margin-left: 14px; white-space: nowrap; }
+.start-links .link { margin-right: 10px; }
+.save-line { font-weight: 700; color: var(--leaf); margin: 0 0 12px !important; }
+.note { font-size: 13px; opacity: 0.8; margin: 2px 0 8px !important; }
+.link.danger { color: #9b2c1c; }
+.toggles { display: grid; gap: 8px; }
+.toggles label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; font-size: 14px; line-height: 1.35; cursor: pointer; padding: 4px 0; }
+.toggles input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--leaf); }
+.toggles input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.toggles b { display: block; }
+.tally { font-weight: 700; margin: 0 0 12px !important; }
+.tally span { color: var(--laterite); }
+.job-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; }
+.job-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 12px 14px; border: 2px solid rgba(31, 59, 45, 0.2); border-radius: 5px; background: rgba(255, 255, 255, 0.35); }
+.job-list li.locked { opacity: 0.6; border-style: dashed; }
+.job-list li.current { border-color: var(--gold); background: rgba(230, 178, 74, 0.16); }
+.job-list h3 { margin: 0; font-size: 18px; color: var(--leaf); }
+.job-list h3 small { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--laterite); margin-left: 8px; }
+.job-list p { grid-column: 1; margin: 0; font-size: 14px; line-height: 1.4; }
+.job-list .best { grid-column: 1; font-size: 13px; font-weight: 700; opacity: 0.85; }
+.job-list .best i { font-style: normal; color: #b8821d; letter-spacing: 0.08em; font-size: 15px; }
+.job-list button { grid-column: 2; grid-row: 1 / span 3; border: 0; border-radius: 4px; background: var(--leaf); color: var(--cream); font-weight: 700; padding: 11px 16px; min-height: 44px; min-width: 96px; letter-spacing: 0.04em; }
+.job-list button:hover:not(:disabled) { background: #2b523f; }
+.job-list button:disabled { background: rgba(31, 59, 45, 0.3); cursor: not-allowed; }
+.job-list button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.end-news { font-weight: 700; color: var(--leaf); background: rgba(230, 178, 74, 0.25); border-radius: 4px; padding: 8px 10px; margin: 0 0 14px !important; font-size: 14.5px; }
+.pot-label { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; margin-left: 10px; }
+.pot-label + .pot { margin-left: 0; }
+.coach {
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, 8px); width: min(520px, calc(100vw - 40px)); text-align: center;
+  padding: 12px 18px 13px; background: rgba(23, 37, 29, 0.9); border-bottom: 3px solid var(--gold); border-radius: 4px; text-shadow: none;
+  font-size: 17px; font-weight: 600; line-height: 1.4; opacity: 0; transition: opacity 0.3s, transform 0.3s;
+}
+.coach.on { opacity: 1; transform: translate(-50%, 0); }
+.coach small { display: block; font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); margin-bottom: 3px; }
+.coach b { background: rgba(244, 236, 216, 0.94); color: var(--ink); border-radius: 3px; padding: 1px 7px; font-weight: 800; }
+body.touch .coach { top: 22%; font-size: 14.5px; width: min(420px, calc(100vw - 300px)); padding: 8px 12px; }
+@media (max-width: 560px) { .job-list li { grid-template-columns: 1fr; } .job-list button { grid-column: 1; grid-row: auto; margin-top: 6px; } .start-links { display: block; margin: 10px 0 0; } }
+@media (max-height: 520px) { .panel.narrow.wide { width: min(620px, 100%); } .toggles { grid-template-columns: 1fr 1fr; gap: 2px 16px; } .toggles label { font-size: 12.5px; } .coach { top: 26%; } }
+
+/* Larger text: the words you read while driving. */
+body.big-text .job-line { font-size: 19px; }
+body.big-text .talk { font-size: 20.5px; width: min(720px, calc(100vw - 36px)); }
+body.big-text .talk b { font-size: 13.5px; }
+body.big-text .toast { font-size: 19px; }
+body.big-text .coach { font-size: 21px; }
+body.big-text #hud .road { font-size: 15.5px; }
+body.big-text .hint { font-size: 15.5px; }
+body.big-text .pot-pct { font-size: 21px; }
+body.big-text .alt { font-size: 14.5px; }
+body.big-text .unit { font-size: 15px; }
+body.big-text.touch .talk { font-size: 16px; }
+body.big-text.touch .job-line { font-size: 15px; }
+body.big-text .panel { font-size: 18px; }
+body.big-text .job-list p, body.big-text .toggles label, body.big-text dl { font-size: 16px; }
+
+/* High contrast: nothing see-through behind text, and status never rests on colour alone. */
+body.contrast #hud { text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+body.contrast .job, body.contrast .coach, body.contrast .toast, body.contrast #hud .road { background: #0b130e; }
+body.contrast .job, body.contrast .coach { outline: 2px solid #fff; }
+body.contrast .talk { background: #fff; color: #000; outline: 3px solid #000; }
+body.contrast .minimap { border-color: #fff; border-width: 4px; }
+body.contrast .clock.late { color: #ffb199; text-decoration: underline; }
+body.contrast .pot { border-color: #fff; background: #000; }
+body.contrast .pot.spill { border-color: #ff6a4a; box-shadow: 0 0 0 4px #ff6a4a; }
+body.contrast .pot.warn { box-shadow: 0 0 0 4px #ffd45c; }
+body.contrast .rpm { background: #000; outline: 1px solid #fff; }
+body.contrast .pedal, body.contrast .top-buttons button { background: #0b130e; border-color: #fff; }
+body.contrast .panel { background: #fff; color: #000; }
+
+/* A card taller than the screen must scroll from its top, not be cut off above it. */
+.screen { align-items: safe center; }

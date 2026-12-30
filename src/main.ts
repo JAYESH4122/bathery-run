@@ -8,11 +8,14 @@ import { EngineAudio } from './audio/engineAudio';
 import { Mixer } from './audio/mixer';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
-import { ChaseCamera } from './camera/chaseCamera';
+import { CAMERA, ChaseCamera } from './camera/chaseCamera';
 import { Perf } from './core/perf';
 import { Input } from './input/input';
 import { MissionMarkers } from './mission/markers';
-import { PayasamRun, PLACES } from './mission/payasamRun';
+import { Progress } from './game/progress';
+import { buildJobs, CATALOGUE, DELIVERIES, resolveStop, type Job } from './mission/jobs';
+import { PLACES, type MissionHost } from './mission/payasamRun';
+import { Onboarding } from './ui/onboarding';
 import { Pedestrians } from './traffic/pedestrians';
 import { Traffic } from './traffic/traffic';
 import { Hud } from './ui/hud';
@@ -37,6 +40,12 @@ import { buildSignAtlas, townMaterial, wireMaterial } from './world/townMaterial
 import { treeUniforms } from './world/vegetation';
 
 const WATER_DEEP = new THREE.Color(0x2f5b52);
+/** What to say the first time a load suffers, by job. */
+const SPILL_HINTS: Record<string, string> = {
+  matchday: 'The bags are sliding about! Smoother through the corners.',
+  eggs: 'That one cost some eggs. Slow down for the rough bits.',
+  lastbus: 'She is holding on tight. Gentler on the pedals and the wheel.',
+};
 const PHYSICS_DT = 1 / 120;
 const MAX_STEPS = 8;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -58,7 +67,16 @@ async function boot() {
   renderer.info.autoReset = false;
 
   // Two detail levels. Phones (or ?low) see less far and grow fewer trees; ?high forces the full view.
-  const low = params.has('low') || (coarse && !params.has('high'));
+  // What the player has done and how they like the game set up, kept in this browser.
+  let store: Storage | null = null;
+  try {
+    store = window.localStorage;
+  } catch {
+    // Storage switched off: the game still runs, it just forgets.
+  }
+  const progress = new Progress(store, CATALOGUE, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const quality = progress.settings.quality;
+  const low = params.has('low') || (!params.has('high') && (quality === 'low' || (quality === 'auto' && coarse)));
   const view = low
     ? { radius: 448, treeRadius: 230, treeDensity: 0.55, traffic: 12, people: 14, fog: { near: 140, far: 1500 }, shadowReach: 10, shadowMap: 1024 }
     : { radius: 896, treeRadius: 380, treeDensity: 1, traffic: 26, people: 34, fog: { near: 300, far: 2800 }, shadowReach: 48, shadowMap: 2048 };
@@ -114,7 +132,12 @@ async function boot() {
 
   const input = new Input($('touch'));
   const hud = new Hud(car, roads, input);
-  hud.place = (x, z) => landmarks.near(x, z, 25)?.name ?? '';
+  hud.place = (x, z) => {
+    const site = landmarks.near(x, z, 25);
+    // The first time past a landmark is a discovery.
+    if (site && running && progress.visit(site.id)) hud.toast(`Landmark found: ${site.name} · ${progress.data.landmarks.length} of ${landmarks.sites.length}`, 4);
+    return site?.name ?? '';
+  };
   hud.datum = land.datum;
   const mixer = new Mixer();
   const audio = new EngineAudio(mixer);
@@ -162,10 +185,17 @@ async function boot() {
     const ux = (place.shopX - hit.x) / d, uz = (place.shopZ - hit.z) / d, off = hit.seg.halfWidth + 1.3;
     people.addStanding(hit.x + ux * off, hit.z + uz * off, Math.atan2(-ux, uz));
   }
+  // Someone waiting at each job's stops (the bus stations have their own crowd).
+  for (const d of DELIVERIES) for (const stop of [d.pickup, d.drop]) {
+    if ('site' in stop && stop.site !== 'stadium') continue;
+    const p = resolveStop(graph, land.sites, stop), hit = roads.nearest(p.x, p.z, 30)!;
+    const dd = Math.hypot(p.x - hit.x, p.z - hit.z) || 1, ux = (p.x - hit.x) / dd, uz = (p.z - hit.z) / dd, off = hit.seg.halfWidth + 1.3;
+    people.addStanding(hit.x + ux * off, hit.z + uz * off, Math.atan2(-ux, uz));
+  }
   const missionUi = new MissionUi();
   let minimap: Minimap | null = null;
   let goal: { x: number; z: number } | null = null;
-  const mission = new PayasamRun(graph, {
+  const host: MissionHost = {
     say: (lines) => {
       if (lines[0]?.phone) sfx.phone();
       missionUi.say(lines);
@@ -188,39 +218,90 @@ async function boot() {
       if (minimap) minimap.block = t;
     },
     finished: (r) => {
+      const old = progress.best(r.jobId), before = old ? { ...old } : null;
+      const out = progress.record(r);
+      const news: string[] = [];
+      if (out.best) news.push('A new best.');
+      if (out.gained > 0) news.push(`+${out.gained} ★ reputation.`);
+      if (out.rank) news.push(`You are now: ${out.rank}.`);
+      for (const title of out.unlocked) news.push(`New job on the board: ${title}.`);
       // Let the last moment land before the card comes up.
       setTimeout(() => {
         ending = true;
         audio.hush = true;
         sfx.sting(r.stars > 0);
-        missionUi.showResult(r, () => restartJob(true), () => {
-          ending = false;
-          audio.hush = false;
-          last = performance.now();
-          hud.toast('The town is yours. Pause to take the job again.', 4);
+        missionUi.showResult(r, news, before, {
+          again: () => restartJob(true),
+          roam: () => {
+            resume();
+            hud.toast('The town is yours. Pause for the job board.', 4);
+          },
+          jobs: () => {
+            resume();
+            openJobs();
+          },
         });
       }, 900);
     },
-  });
-  let ending = false;
-  /** Take the job again: from the very start, or (a retry) already loaded outside the shop. */
-  function restartJob(fromShop = false) {
+    setting: (st) => {
+      if (st) {
+        // A job at a set hour: remember how things were, to put them back afterwards.
+        weatherBefore ??= { hour: air.hour, dayMinutes: air.dayMinutes, mode: air.mode };
+        air.hour = st.hour;
+        air.dayMinutes = 0;
+        air.mode = st.weather;
+        air.setWeather(st.weather, true);
+      } else if (weatherBefore) restoreDue = true;
+    },
+  };
+  let weatherBefore: { hour: number; dayMinutes: number; mode: typeof air.mode } | null = null;
+  let restoreDue = false;
+  /** Put the hour and weather back after a job that set its own, once the screen is covered. */
+  function settle() {
+    if (!restoreDue || !weatherBefore) return;
+    air.hour = weatherBefore.hour;
+    air.dayMinutes = weatherBefore.dayMinutes;
+    air.mode = weatherBefore.mode;
+    air.setWeather(air.mode === 'auto' ? 'clear' : air.mode, true);
+    weatherBefore = null;
+    restoreDue = false;
+  }
+  const jobs = buildJobs(graph, land.sites, host);
+  let mission: Job = jobs[0];
+  function resume() {
     ending = false;
     audio.hush = false;
+    settle();
+    last = performance.now();
+  }
+  let ending = false;
+  /** Take the current job again: from wherever the jeep is, or (a retry) already loaded at the pickup. */
+  function restartJob(fromPickup = false) {
     mission.clear();
-    traffic.clear();
-    if (fromShop) {
-      const p = mission.pickupPoint, hit = roads.nearest(p.x, p.z, 60)!;
+    resume();
+    mission.relax = progress.settings.relaxedTimers ? 1.5 : 1;
+    if (fromPickup) {
+      traffic.clear();
+      const p = mission.pickupPoint, d = mission.dropPoint, hit = roads.nearest(p.x, p.z, 60)!;
       // Face the way the guide line will lead.
-      const route = graph.route(p.x, p.z, PLACES.hall.x, PLACES.hall.z);
+      const route = graph.route(p.x, p.z, d.x, d.z);
       let heading = Math.atan2(hit.dx, -hit.dz);
       if (route && route.pts.length > 3 && (route.pts[2] - route.pts[0]) * hit.dx + (route.pts[3] - route.pts[1]) * hit.dz < 0) heading += Math.PI;
       setDown(p.x, p.z, heading);
-    } else placeOnRoad(0, 0, 6);
-    traffic.populate(curPos.x, curPos.z);
-    mission.start(fromShop);
+      traffic.populate(curPos.x, curPos.z);
+    }
+    mission.start(fromPickup);
     hinted.spill = hinted.minute = hinted.late = false;
     last = performance.now();
+  }
+  /** Drop whatever is on and take another job from the board. */
+  function takeJob(id: string) {
+    const job = jobs.find((j) => j.info.id === id);
+    if (!job || !progress.unlocked(id)) return;
+    mission.clear();
+    missionUi.hush();
+    mission = job;
+    restartJob(false);
   }
   const hinted = { spill: false, minute: false, late: false };
   let lastPhase = 'idle';
@@ -311,6 +392,7 @@ async function boot() {
     if (!running) return;
     paused = p;
     $('pause').hidden = !p;
+    if (!p) for (const id of ['jobs', 'settings', 'credits']) $(id).hidden = true;
     if (p) showSettings();
     mixer.suspend(p);
     last = performance.now();
@@ -451,25 +533,30 @@ async function boot() {
       if (running && mission.carrying) {
         // Make a spill visible, and say the important things once.
         const slosh = mission.cargo.slosh;
+        const payasam = mission.info.id === 'payasam';
         if (slosh > 1) {
-          effects.slop(Math.min(1, slosh - 1));
-          sfx.splash(Math.min(1, slosh - 1));
+          if (payasam) {
+            effects.slop(Math.min(1, slosh - 1));
+            sfx.splash(Math.min(1, slosh - 1));
+          }
           if (!hinted.spill) {
             hinted.spill = true;
-            hud.toast("It's going over the side! Ease off: brake early, turn gently.", 4);
+            hud.toast(payasam ? "It's going over the side! Ease off: brake early, turn gently." : SPILL_HINTS[mission.info.id] ?? 'Easy! Brake early, turn gently.', 4);
           }
         }
         if (!hinted.minute && mission.timeLeft < 60) {
           hinted.minute = true;
-          hud.toast('One minute to lunch', 3);
+          hud.toast(payasam ? 'One minute to lunch' : 'One minute left', 3);
         }
         if (!hinted.late && mission.timeLeft < 0) {
           hinted.late = true;
-          hud.toast('Lunch has started. There may still be time for payasam.', 4);
+          hud.toast(payasam ? 'Lunch has started. There may still be time for payasam.' : 'You are late. It may still be worth getting there.', 4);
         }
       }
       if (running) {
-        missionUi.update(dt, mission, goal ? Math.hypot(goal.x - renderPos.x, goal.z - renderPos.z) : null);
+        const goalDistance = goal ? Math.hypot(goal.x - renderPos.x, goal.z - renderPos.z) : null;
+        missionUi.update(dt, mission, goalDistance);
+        if (!ending) coach.update(dt, { speed: car.speed, steer: input.state.steer, brake: input.state.brake, throttle: input.state.throttle, handbrake: input.state.handbrake, goalDistance, device: input.device });
         minimap?.update(renderPos.x, renderPos.z, car.heading, traffic.dots, traffic.vehicles.length);
         hud.update(dt);
         audio.wet = air.wet;
@@ -541,10 +628,36 @@ async function boot() {
   startBtn.textContent = 'Laying out the land…';
   while (terrain.update(curPos.x, curPos.z, 14) > 0) await new Promise((r) => setTimeout(r, 0));
   startBtn.disabled = false;
-  startBtn.textContent = 'Start driving';
+  startBtn.textContent = progress.started ? 'Continue' : 'Start driving';
   startBtn.focus();
+  const coach = new Onboarding($('coach'), () => progress.tutorialDone());
+  const baseCamera = { shake: CAMERA.shake, fovBoost: CAMERA.fovBoost };
+  /** Make the game match the saved settings. */
+  function applySettings() {
+    const st = progress.settings;
+    document.body.classList.toggle('big-text', st.largeText);
+    document.body.classList.toggle('contrast', st.highContrast);
+    CAMERA.shake = st.reduceMotion ? 0 : baseCamera.shake;
+    CAMERA.fovBoost = st.reduceMotion ? 0 : baseCamera.fovBoost;
+    missionUi.talkScale = st.slowTalk ? 1.6 : 1;
+    // Timers change for the next job taken, not under a job already running.
+    if (!mission.carrying) mission.relax = st.relaxedTimers ? 1.5 : 1;
+  }
+  applySettings();
+
+  const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  const tallyText = () => `★ ${progress.stars} of ${progress.maxStars} · ${rupees(progress.data.rupees)} earned · ${progress.data.landmarks.length} of ${landmarks.sites.length} landmarks found`;
+  function refreshStart() {
+    const back = progress.started;
+    $('saveLine').hidden = !back;
+    $('saveLine').textContent = back ? `Welcome back. ${progress.rank} · ${tallyText()}` : '';
+    $('newGame').hidden = !back;
+    if (!startBtn.disabled) startBtn.textContent = back ? 'Continue' : 'Start driving';
+  }
+  refreshStart();
   const start = () => {
     if (running) return;
+    const first = !progress.started;
     running = true;
     $('start').hidden = true;
     hud.show();
@@ -560,22 +673,145 @@ async function boot() {
     minimap.places = landmarks.sites;
     traffic.populate(curPos.x, curPos.z);
     people.populate(curPos.x, curPos.z);
-    mission.start();
+    if (first || params.has('autostart')) {
+      mission = jobs[0];
+      restartJob(false);
+      if (!progress.data.tutorial && !params.has('autostart')) coach.begin();
+    } else openJobs();
     last = performance.now();
   };
   startBtn.addEventListener('click', start);
-  let creditsFrom: HTMLElement = $('start');
-  const openCredits = (from: HTMLElement) => {
-    creditsFrom = from;
-    from.hidden = true;
-    $('credits').hidden = false;
+  // Confirm by asking twice: the first click only re-labels the button.
+  const confirmTwice = (btn: HTMLButtonElement, question: string, act: () => void) => {
+    const label = btn.textContent ?? '';
+    let armed = false;
+    btn.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        btn.textContent = question;
+        setTimeout(() => {
+          armed = false;
+          btn.textContent = label;
+        }, 5000);
+        return;
+      }
+      armed = false;
+      btn.textContent = label;
+      act();
+    });
   };
-  $('creditsBtn').addEventListener('click', () => openCredits($('start')));
-  $('pauseCredits').addEventListener('click', () => openCredits($('pause')));
-  $('creditsBack').addEventListener('click', () => {
-    $('credits').hidden = true;
-    creditsFrom.hidden = false;
+  const wipe = () => {
+    mission.clear();
+    missionUi.hush();
+    coach.stop();
+    mission = jobs[0];
+    progress.reset();
+    refreshStart();
+    showOptions();
+  };
+  confirmTwice($<HTMLButtonElement>('newGame'), 'Erase progress and start again?', () => {
+    wipe();
+    start();
   });
+
+  // Screens that open over another and go back to it.
+  const parent: Record<string, HTMLElement> = {};
+  const openOver = (id: string, from: HTMLElement) => {
+    parent[id] = from;
+    from.hidden = true;
+    $(id).hidden = false;
+    $(id).querySelector<HTMLElement>('button:not(:disabled), input')?.focus();
+  };
+  const goBack = (id: string) => {
+    $(id).hidden = true;
+    (parent[id] ?? $('pause')).hidden = false;
+  };
+  $('creditsBtn').addEventListener('click', () => openOver('credits', $('start')));
+  $('pauseCredits').addEventListener('click', () => openOver('credits', $('pause')));
+  $('creditsBack').addEventListener('click', () => goBack('credits'));
+
+  // ---- Job board ----
+  function renderJobs() {
+    $('rankTitle').textContent = progress.rank;
+    const next = progress.nextRank;
+    $('tally').textContent = tallyText();
+    if (next) {
+      const more = document.createElement('span');
+      more.textContent = ` · ${next.stars - progress.stars} ★ to “${next.title}”`;
+      $('tally').append(more);
+    }
+    $('jobList').replaceChildren(...CATALOGUE.map((j) => {
+      const li = document.createElement('li'), open = progress.unlocked(j.id), best = progress.best(j.id), current = mission.info.id === j.id && mission.active;
+      li.className = open ? (current ? 'current' : '') : 'locked';
+      const h = document.createElement('h3'), who = document.createElement('small'), p = document.createElement('p'), b = document.createElement('div'), btn = document.createElement('button');
+      h.textContent = j.title;
+      who.textContent = open ? j.giver : 'Not yet offered';
+      h.append(who);
+      p.textContent = open ? j.blurb : `People need to know your jeep first: ${j.needs} ★ reputation.`;
+      b.className = 'best';
+      if (best && best.stars > 0) {
+        const stars = document.createElement('i');
+        stars.textContent = '★'.repeat(best.stars) + '☆'.repeat(3 - best.stars);
+        stars.setAttribute('aria-label', `${best.stars} of 3 stars`);
+        b.append('Best: ', stars, ` ${best.cargo}%`);
+      } else if (open) b.textContent = best ? 'Not delivered yet' : 'Not tried yet';
+      btn.textContent = !open ? `Needs ${j.needs} ★` : current ? 'Start over' : 'Take job';
+      btn.disabled = !open;
+      btn.addEventListener('click', () => {
+        setPaused(false);
+        takeJob(j.id);
+      });
+      li.append(h, p, b, btn);
+      return li;
+    }));
+  }
+  function openJobs() {
+    if (!paused) setPaused(true);
+    renderJobs();
+    openOver('jobs', $('pause'));
+  }
+  $('pauseJobs').addEventListener('click', openJobs);
+  $('jobsBack').addEventListener('click', () => goBack('jobs'));
+
+  // ---- Settings ----
+  const QUALITY = { auto: 'Automatic', low: 'Lighter', high: 'Full' } as const;
+  const toggles = { optMotion: 'reduceMotion', optText: 'largeText', optContrast: 'highContrast', optTimers: 'relaxedTimers', optTalk: 'slowTalk' } as const;
+  function showOptions() {
+    $('setQuality').textContent = QUALITY[progress.settings.quality];
+    $('qualityNote').textContent = progress.settings.quality === quality ? 'Lighter suits phones and older laptops.' : 'Takes effect the next time the game loads.';
+    for (const [id, key] of Object.entries(toggles)) $<HTMLInputElement>(id).checked = progress.settings[key];
+    $('saveNote').textContent = progress.unsaved
+      ? 'This browser is not letting the game save, so progress lasts only until the page closes.'
+      : progress.started ? `Saved in this browser: ${progress.rank}. ${tallyText()}.` : 'Nothing saved yet. Progress is kept in this browser as you play.';
+  }
+  $('setQuality').addEventListener('click', () => {
+    const order = ['auto', 'low', 'high'] as const;
+    progress.set('quality', order[(order.indexOf(progress.settings.quality) + 1) % order.length]);
+    showOptions();
+  });
+  for (const [id, key] of Object.entries(toggles)) {
+    $<HTMLInputElement>(id).addEventListener('change', (e) => {
+      progress.set(key, (e.target as HTMLInputElement).checked);
+      applySettings();
+    });
+  }
+  $('replayTips').addEventListener('click', () => {
+    coach.begin();
+    $('replayTips').textContent = 'The tips will show as you drive';
+  });
+  confirmTwice($<HTMLButtonElement>('resetProgress'), 'Erase jobs, money and discoveries?', wipe);
+  const openSettings = (from: HTMLElement) => {
+    $('replayTips').textContent = 'Show the driving tips again';
+    showOptions();
+    openOver('settings', from);
+  };
+  $('startSettings').addEventListener('click', () => openSettings($('start')));
+  $('pauseSettings').addEventListener('click', () => openSettings($('pause')));
+  $('settingsBack').addEventListener('click', () => {
+    refreshStart();
+    goBack('settings');
+  });
+
   // Pause menu settings.
   const volSound = $<HTMLInputElement>('volSound'), volMusic = $<HTMLInputElement>('volMusic');
   const showSettings = () => {
@@ -583,6 +819,7 @@ async function boot() {
     volMusic.value = String(Math.round(mixer.volume.music * 100));
     $('setTime').textContent = air.clock;
     $('setWeather').textContent = air.mode === 'auto' ? 'As it comes' : air.mode;
+    $('restartJob').hidden = !mission.active;
   };
   volSound.addEventListener('input', () => mixer.setVolume('sound', Number(volSound.value) / 100));
   volMusic.addEventListener('input', () => mixer.setVolume('music', Number(volMusic.value) / 100));
@@ -604,8 +841,9 @@ async function boot() {
   });
   $('resumeBtn').addEventListener('click', () => setPaused(false));
   $('restartJob').addEventListener('click', () => {
+    const loaded = mission.carrying;
     setPaused(false);
-    restartJob();
+    restartJob(loaded);
   });
 
   if (params.has('tune')) void import('./ui/tuning').then((m) => m.openTuning(car));
@@ -613,7 +851,10 @@ async function boot() {
 
   // Hook for automated checks and replays.
   (window as unknown as Record<string, unknown>).__bathery = {
-    car, input, perf, roads, land, terrain, town, mission, graph, traffic, people, renderer, scene, start, chase, setDown, debug, air,
+    car, input, perf, roads, land, terrain, town, graph, traffic, progress, jobs, takeJob, coach,
+    get mission() {
+      return mission;
+    }, people, renderer, scene, start, chase, setDown, debug, air,
     info: () => ({
       ...perf.stats(), roadTriangles: roadMeshes.triangles, waterTriangles: water.triangles, segs: roads.segs.length,
       tiles: terrain.tileCount, treeTriangles: terrain.treeTriangles, worstBuildMs: terrain.worstBuildMs, footpathMetres: Math.round(footpaths.metres), footpathTriangles: footpaths.triangles, townTriangles: terrain.townTriangles, buildings: terrain.buildings,

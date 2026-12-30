@@ -1,13 +1,14 @@
 # Bathery Run
 
 An open-world jeep game set on the real roads of Sulthan Bathery, Wayanad.
-Currently at **milestone 6: atmosphere**. The town now has a clock and
-weather: dawn, dusk and night with lit windows, street lamps and headlights;
-mist; monsoon rain with wet, shiny, slippery roads; and sound and generative
-music, all synthesised in the browser. `T` steps the time of day and `Y` the
-weather (both are also in the pause menu, with volume sliders), or set them in
-the address bar: `?time=19&weather=rain`. It sits on milestone 4's delivery
-mission, traffic and pedestrians.
+Currently at **milestone 6: landmarks**. Six real places now stand on their
+real spots: the Jain Temple, the Town Bus Stand, St. Mary's Cathedral, Sree
+Mariyamman Temple, Vellimad Juma Masjid and the Municipal Stadium. They are
+placeholders in the regional style until reference photos arrive, not
+likenesses. Their names show on the street banner as you pass and their plots
+on the minimap. This sits on milestone 5's time of day, weather and sound
+(`T` steps the time and `Y` the weather, or `?time=19&weather=rain`) and
+milestone 4's delivery mission, traffic and pedestrians.
 
 ## Run it
 

@@ -87,6 +87,8 @@ export class Cargo {
   peak = 0;
   lostToSlosh = 0;
   lostToBumps = 0;
+  /** 1 the moment a bump costs something, fading over half a second: for the display and the sound. */
+  hit = 0;
   /** Slosh below this (in g) stays in the pot. */
   static rim = 0.7;
   /** Percent lost per second, per g-squared over the rim. */
@@ -100,12 +102,18 @@ export class Cargo {
   reset() {
     this.level = 100;
     this.sx = this.sz = this.svx = this.svz = 0;
+    this.hit = 0;
     this.primed = false;
   }
 
   /** 0..1+: how close the payasam is to the rim. Over 1 it is spilling. */
   get slosh() {
     return Math.hypot(this.sx, this.sz) / this.rim;
+  }
+
+  /** How hard the load is being treated: over 1 it is being lost, to a wave or to a bump. */
+  get strain() {
+    return Math.max(this.slosh, this.hit > 0.25 ? 1 + this.hit * 0.5 : 0);
   }
 
   update(dt: number, m: Motion) {
@@ -136,6 +144,7 @@ export class Cargo {
     const jolt = Math.abs(ay) > joltAt ? (Math.abs(ay) - joltAt) * (this.tune.joltRate ?? 9) * dt : 0;
     this.lostToSlosh += slop;
     this.lostToBumps += jolt;
+    this.hit = jolt > 0.02 * dt * 60 ? 1 : this.hit * Math.exp(-dt / 0.5);
     this.level = Math.max(0, this.level - slop - jolt);
   }
 }

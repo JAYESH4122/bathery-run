@@ -197,7 +197,11 @@ describe('the other jobs', () => {
     expect(brisk.seconds).toBeGreaterThan(limit('matchday') * 0.6);
     expect(['great', 'enough']).toContain(keys.ending);
     expect(slow.stars).toBeLessThan(3);
-  }, 240_000);
+    // Thrashing it is quick, but the kit pays.
+    const wild = play(80, { job: make('matchday'), fromPickup: true, rough: true }).result!;
+    expect(wild.cargo).toBeLessThan(90);
+    expect(wild.stars).toBeLessThan(3);
+  }, 360_000);
 
   it('Eggs Before Breakfast: steady wins, flat out over the bumps breaks eggs', () => {
     const steady = play(50, { job: make('eggs'), fromPickup: true }).result!;
@@ -231,6 +235,25 @@ describe('the other jobs', () => {
     expect(run.pickedAt).toBeGreaterThan(10);
     expect(run.result).not.toBeNull();
   }, 240_000);
+});
+
+// Calibration aid for the other jobs: JOBSWEEP=eggs npx vitest run tests/mission.test.ts -t jobsweep
+describe.runIf(!!process.env.JOBSWEEP)('jobsweep', () => {
+  it('each job at several paces and styles', () => {
+    for (const id of (process.env.JOBSWEEP ?? '').split(',')) {
+      const def = DELIVERIES.find((d) => d.id === id)!;
+      const job = (host: MissionHost) => new Delivery(def, graph, w.land.sites, host);
+      setWetness(def.setting?.weather === 'rain' ? 1 : 0);
+      const row = (name: string, kmh: number, o: object) => {
+        const r = play(kmh, { job, fromPickup: true, ...o }).result;
+        console.log(`${id} ${name} ${kmh}: ${r ? `${r.ending} ${r.stars}* ${r.cargo}% ${r.seconds.toFixed(0)} s of ${def.timeLimit}` : 'did not finish'}`);
+      };
+      for (const kmh of [35, 45, 55, 65, 75]) row('smooth', kmh, {});
+      for (const kmh of [40, 50, 60, 70]) row('keys', kmh, { keys: true });
+      for (const kmh of [60, 80]) row('rough', kmh, { rough: true });
+      setWetness(0);
+    }
+  }, 1_200_000);
 });
 
 // Calibration aid, not a pass/fail test: SWEEP=1 npx vitest run tests/mission.test.ts -t sweep

@@ -92,3 +92,24 @@ Weak points:
 - The Last Bus at night in rain is dark on a dim screen.
 - A job that sets its own hour puts the old hour back afterwards with a cut,
   hidden behind the result card or the board.
+
+## Tuning pass on the new jobs
+
+Each job was swept with the scripted driver at five paces and three styles
+(smooth, keyboard-like, rough), then adjusted.
+
+- **Match Day** was a pure race: thrashing it at 80 km/h scored three stars
+  with the kit untouched. Clock 250 → 238 s, the kit slides sooner (rim 1.05
+  → 0.9), and three stars need 82 % of it intact. Now: brisk and tidy 209 s,
+  three stars; keyboard 216 s at 94 %, three stars; flat out and rough, 73 %,
+  two stars; 35 km/h, late.
+- **Eggs Before Breakfast** let a crawl at 35 km/h win. Clock 480 → 465 s,
+  three stars from 78 %. Now: 45 to 65 km/h smooth is three stars; 35 is
+  late; 75 and over breaks too many.
+- **The Last Bus** dropped a keyboard driver from three stars at 50 km/h to
+  nothing at 60. Softened (rim 0.6 → 0.66, rate 42 → 34). Now: 50 is three
+  stars at 92 %, 60 is two stars, 70 and rough driving still lose her.
+- **Bumps are now shown and heard.** A bump that costs something flashes the
+  load meter and makes a thud. Before, eggs broke silently.
+
+Still a scripted driver's verdict, not a person's.

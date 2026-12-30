@@ -72,8 +72,9 @@ export class MissionUi {
       // The pot rocks with the payasam and flashes when it is going over the rim.
       const slosh = mission.cargo.slosh;
       this.pot.style.transform = `rotate(${(Math.min(1.3, slosh) * 13 * Math.sign(mission.cargo.sx || 1)).toFixed(1)}deg)`;
-      this.pot.classList.toggle('warn', slosh > 0.75 && slosh <= 1);
-      this.pot.classList.toggle('spill', slosh > 1);
+      const strain = mission.cargo.strain;
+      this.pot.classList.toggle('warn', strain > 0.75 && strain <= 1);
+      this.pot.classList.toggle('spill', strain > 1);
     }
     const hold = Math.round(mission.holdProgress * 50);
     if (hold !== this.last.hold) {

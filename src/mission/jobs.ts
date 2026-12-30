@@ -66,10 +66,10 @@ export const DELIVERIES: JobDef[] = [
     needs: 1,
     pickup: { site: 'ksrtc', label: 'KSRTC Bus Station' },
     drop: { site: 'stadium', label: 'Municipal Stadium' },
-    timeLimit: 250,
+    timeLimit: 238,
     tooLate: 60,
     fare: 450,
-    cargo: { label: 'Kit', loadWord: 'Kit and cup in one piece', great: 75, enough: 35, tune: { rim: 1.05, rate: 45, joltAt: 1.3, joltRate: 8 } },
+    cargo: { label: 'Kit', loadWord: 'Kit and cup in one piece', great: 82, enough: 35, tune: { rim: 0.9, rate: 55, joltAt: 1.0, joltRate: 10 } },
     lines: {
       offer: [
         { who: 'Coach Basheer', phone: true, text: "Is that the jeep everybody is talking about? Basheer here, I look after the town's football side.", seconds: 5 },
@@ -98,10 +98,10 @@ export const DELIVERIES: JobDef[] = [
     needs: 3,
     pickup: { x: 2040, z: -350, label: "Thankachan's farm" },
     drop: { x: -120, z: -72, label: 'Nila Bakery' },
-    timeLimit: 480,
+    timeLimit: 465,
     tooLate: 90,
     fare: 700,
-    cargo: { label: 'Eggs', loadWord: 'Eggs unbroken', great: 80, enough: 45, tune: { rim: 0.95, rate: 30, joltAt: 0.15, joltRate: 60 } },
+    cargo: { label: 'Eggs', loadWord: 'Eggs unbroken', great: 78, enough: 45, tune: { rim: 0.95, rate: 30, joltAt: 0.15, joltRate: 60 } },
     setting: { hour: 6.3, weather: 'mist' },
     lines: {
       offer: [
@@ -134,7 +134,7 @@ export const DELIVERIES: JobDef[] = [
     timeLimit: 360,
     tooLate: 120,
     fare: 500,
-    cargo: { label: 'Comfort', loadWord: 'Comfort of the ride', great: 80, enough: 45, tune: { rim: 0.6, rate: 42, joltAt: 0.8, joltRate: 10 } },
+    cargo: { label: 'Comfort', loadWord: 'Comfort of the ride', great: 80, enough: 45, tune: { rim: 0.66, rate: 34, joltAt: 0.8, joltRate: 10 } },
     setting: { hour: 21.4, weather: 'rain' },
     lines: {
       offer: [

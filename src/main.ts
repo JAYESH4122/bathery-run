@@ -304,6 +304,7 @@ async function boot() {
     restartJob(false);
   }
   const hinted = { spill: false, minute: false, late: false };
+  let lastHit = 0;
   let lastPhase = 'idle';
   const look = new THREE.Vector3();
   air.onThunder = (delay) => ambience.thunder(delay);
@@ -534,8 +535,11 @@ async function boot() {
         // Make a spill visible, and say the important things once.
         const slosh = mission.cargo.slosh;
         const payasam = mission.info.id === 'payasam';
-        if (slosh > 1) {
-          if (payasam) {
+        // A bump that costs something is heard as well as seen.
+        if (mission.cargo.hit > 0.99 && lastHit < 0.6) sfx.thunk();
+        lastHit = mission.cargo.hit;
+        if (mission.cargo.strain > 1) {
+          if (payasam && slosh > 1) {
             effects.slop(Math.min(1, slosh - 1));
             sfx.splash(Math.min(1, slosh - 1));
           }

@@ -105,3 +105,13 @@ through the waiting shelter between its posts.
   so the jeep can no longer drive straight through the shelter.
 - **Masjid.** The compound wall is a little taller so the board sits clear
   of the grass.
+
+## KSRTC Bus Station
+
+Added as a seventh landmark from its OpenStreetMap outline: an 80 by 69 m
+yard on the Sulthan Bathery - Pulpally road. A long white block with a red
+band and an office over the middle, a wide platform roof with bay numbers
+and benches, four buses in the bays, a workshop shed with a bus inside, an
+enquiry booth and yard lights. The natural ground falls 5.6 m across the
+plot, so the yard is cut into the slope on one side and built up on the
+other.

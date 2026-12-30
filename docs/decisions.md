@@ -390,3 +390,6 @@ at any pace, and lost most of the payasam at 55 km/h.
   from one shared texture. Gates set back from a road get a gravel path.
   The chase camera treats tall landmark walls like buildings. Roadside bus
   shelters are not placed on landmark plots.
+- **KSRTC Bus Station added as a seventh landmark.** It is a public
+  transport station, so its real name is used. It has its own model rather
+  than a copy of the town stand.

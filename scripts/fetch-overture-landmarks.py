@@ -34,6 +34,7 @@ WANTED = [
     ("mariyamman", "temple", "Sree Mariyamman Temple", ("buildings", "building"), "Sree Mariyamman Kshetram"),
     ("masjid", "mosque", "Vellimad Juma Masjid", ("buildings", "building"), "Vellimad Juma Masjid"),
     ("stadium", "stadium", "Municipal Stadium", ("base", "land_use"), "Municipal Stadium"),
+    ("ksrtc", "busstand", "KSRTC Bus Station", ("base", "infrastructure"), "KSRTC Bus Station"),
 ]
 
 opts = dict(anonymous=True, region="us-west-2")

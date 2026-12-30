@@ -294,6 +294,74 @@ function busStand(k: Kit, bus?: THREE.BufferGeometry) {
   for (const sx of [-1, 1]) k.wall(sx * (hw - 0.3), hd - 0.3, sx * (hw - 0.3), -hd + 6, 2.2, CREAM, { offRoad: true });
 }
 
+/**
+ * The state transport station: a long white block with a red band and a taller
+ * office in the middle, a wide platform roof, a workshop shed, and red buses.
+ */
+function depot(k: Kit, bus?: THREE.BufferGeometry) {
+  const { hw, hd } = k, RED_BAND = 0xb5332a, W = Math.min(k.site.w - 26, 56), cx = 9;
+  k.box(k.site.w, 0.05, k.site.d, 0, 0, 0, PAVING);
+  // The long block: booking counters and waiting hall behind a verandah.
+  k.box(W, 4.2, 7, cx, 0, hd - 5.5, WHITE, { solid: true });
+  k.box(W + 0.1, 0.7, 7.1, cx, 3.5, hd - 5.5, RED_BAND);
+  for (let x = cx - W / 2 + 2.4; x < cx + W / 2 - 1.5; x += 4) {
+    const middle = Math.abs(x - cx) < 6;
+    k.box(2.6, middle ? 2.6 : 1.5, 0.1, x, middle ? 0.05 : 1.3, hd - 9.04, middle ? SHADOW : GLASS, { glow: middle ? 0 : 0.8 });
+  }
+  k.box(W + 0.8, 0.3, 11, cx, 4.2, hd - 7.5, CONCRETE);
+  for (let x = cx - W / 2 + 0.3; x <= cx + W / 2; x += (W - 0.6) / 10) k.box(0.4, 4.2, 0.4, x, 0, hd - 12.6, WHITE, { solid: true });
+  // The office over the middle, with the name across it.
+  k.box(18, 3.6, 7, cx, 4.5, hd - 5.5, WHITE);
+  k.box(18.1, 0.6, 7.1, cx, 7.5, hd - 5.5, RED_BAND);
+  for (let x = cx - 7.2; x <= cx + 7.3; x += 2.4) k.box(1.4, 1.4, 0.1, x, 5.1, hd - 9.04, GLASS, { glow: 0.85 });
+  k.box(18.6, 0.3, 7.6, cx, 8.1, hd - 5.5, CONCRETE);
+  k.board = { x: cx, y: 9.1, z: hd - 9.1, w: 12, h: 1.3 };
+  for (const dx of [-5, 5]) k.box(0.15, 0.6, 0.15, cx + dx, 8.4, hd - 9.1, CONCRETE);
+  k.cyl(1.1, 1.7, cx + 6.5, 8.4, hd - 4, 0x1c1c1e);
+  // The platform: a kerbed island under a wide roof, benches down the middle.
+  const zc = hd - 21, L = W - 6;
+  k.box(L, 0.2, 7, cx, 0.05, zc, 0xb5b0a4, { solid: true, offRoad: true });
+  for (let x = cx - L / 2 + 0.6; x <= cx + L / 2 - 0.5; x += 5) {
+    for (const dz of [-2.9, 2.9]) {
+      k.box(0.32, 4.6, 0.32, x, 0.25, zc + dz, WHITE, { solid: true, offRoad: true });
+      k.box(0.36, 1, 0.36, x, 0.25, zc + dz, RED_BAND, { offRoad: true });
+    }
+    if (k.box(2.6, 0.45, 0.5, x + 2.5, 0.25, zc, WOOD, { offRoad: true, solid: true })) k.box(2.6, 0.5, 0.08, x + 2.5, 0.7, zc + 0.21, WOOD);
+    k.wait(x + 1.6, zc - 4.1);
+    // Bay numbers hang from the front edge.
+    k.box(0.9, 0.5, 0.08, x + 2.5, 4.2, zc - 3.9, YELLOW, { offRoad: true });
+  }
+  k.box(L + 1.4, 0.18, 9, cx, 4.85, zc, 0x8c9296, { offRoad: true });
+  k.box(L + 1.4, 0.35, 0.8, cx, 4.95, zc, 0x70777b, { offRoad: true });
+  // Buses in the bays, noses out.
+  if (bus) [RED_BAND, 0xe6e1d5, RED_BAND, 0x2e7d4f].forEach((tint, i) => k.model(bus, tint, cx - L / 2 + 5 + i * 10, zc - 10.5, 0, [2.4, 3.1, 9.6]));
+  // The workshop: a tall open-fronted shed on the left, a bus under repair inside.
+  const gx = -hw + 10, gz = hd - 16;
+  if (k.box(14, 0.12, 18, gx, 0.05, gz, 0x6f6c66, { offRoad: true })) {
+    k.box(0.3, 6, 18, gx - 7, 0, gz, 0xbfc3c2, { solid: true });
+    k.box(14, 6, 0.3, gx, 0, gz + 9, 0xbfc3c2, { solid: true });
+    for (const dz of [-8.8, 0, 8.8]) k.box(0.35, 6, 0.35, gx + 6.8, 0, gz + dz, CONCRETE, { solid: true });
+    k.gable(15, 19, 1.6, gx, 6, gz, 0x7e868a);
+    k.box(13.6, 0.25, 0.25, gx, 5.6, gz - 8.9, RED_BAND);
+    if (bus) k.model(bus, RED_BAND, gx - 2, gz + 2, 0, [2.4, 3.1, 9.6]);
+    k.cyl(0.45, 0.9, gx + 4, 0.1, gz + 7, 0x2c5a8c, { solid: true });
+    k.cyl(0.45, 0.9, gx + 5.1, 0.1, gz + 7, 0x2c5a8c);
+    k.box(0.5, 1.5, 0.4, gx + 4.5, 0.1, gz - 9.6, 0xd9d4c4, { solid: true, offRoad: true });
+  }
+  // Enquiry booth, yard lights, and walls on the three closed sides.
+  if (k.box(2.6, 2.7, 2.6, hw - 6, 0.05, zc - 8, WHITE, { solid: true, offRoad: true })) {
+    k.box(2.7, 0.5, 2.7, hw - 6, 2.2, zc - 8, RED_BAND);
+    k.box(1.5, 0.9, 0.1, hw - 6, 1.2, zc - 9.34, GLASS, { glow: 1 });
+    k.box(3, 0.15, 3, hw - 6, 2.75, zc - 8, CONCRETE);
+  }
+  for (const x of [-hw + 4, 0, hw - 4]) for (const z of [zc - 16, zc - 30]) {
+    if (!k.cyl(0.15, 10, x, 0, z, CONCRETE, { solid: true, offRoad: true })) continue;
+    k.box(2, 0.22, 0.6, x, 10, z, WHITE, { glow: 1 });
+  }
+  k.wall(-hw + 0.3, hd - 0.3, hw - 0.3, hd - 0.3, 2.4, WHITE, { cap: RED_BAND, offRoad: true });
+  for (const sx of [-1, 1]) k.wall(sx * (hw - 0.3), hd - 0.3, sx * (hw - 0.3), -hd + 8, 2.4, WHITE, { cap: RED_BAND, offRoad: true });
+}
+
 /** A Kerala cathedral: stepped white front between two bell towers, a long tiled nave with lower aisles, a domed apse. */
 function church(k: Kit) {
   const { hd } = k, fz = -hd + 14, L = 28;
@@ -585,7 +653,7 @@ function boardTexture(sites: Site[]): THREE.Texture | null {
       g.fillStyle = colour;
       g.fillText(text, ROW_W / 2, cy);
     };
-    line(MALAYALAM[s.kind], (px) => `700 ${px}px "${FONT}", sans-serif`, 46, y + 42, '#ffd95a');
+    line(s.id === 'ksrtc' ? 'കെ.എസ്.ആർ.ടി.സി. ബസ് സ്റ്റേഷൻ' : MALAYALAM[s.kind], (px) => `700 ${px}px "${FONT}", sans-serif`, 46, y + 42, '#ffd95a');
     line(s.name.toUpperCase(), (px) => `700 ${px}px system-ui, "Segoe UI", Arial, sans-serif`, 38, y + 92, '#ffffff');
   });
   const tex = new THREE.CanvasTexture(canvas);
@@ -613,6 +681,7 @@ export class Landmarks {
     this.sites.forEach((site, index) => {
       const kit = new Kit(site, land);
       if (site.kind === 'jain') jain(kit);
+      else if (site.id === 'ksrtc') depot(kit, bus);
       else if (site.kind === 'busstand') busStand(kit, bus);
       else if (site.kind === 'church') church(kit);
       else if (site.kind === 'temple') temple(kit);

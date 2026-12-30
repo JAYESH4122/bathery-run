@@ -1,8 +1,8 @@
 # Bathery Run
 
 An open-world jeep game set on the real roads of Sulthan Bathery, Wayanad.
-Currently at **milestone 6: landmarks**. Six real places now stand on their
-real spots: the Jain Temple, the Town Bus Stand, St. Mary's Cathedral, Sree
+Currently at **milestone 6: landmarks**. Seven real places now stand on their
+real spots: the Jain Temple, the Town Bus Stand, the KSRTC Bus Station, St. Mary's Cathedral, Sree
 Mariyamman Temple, Vellimad Juma Masjid and the Municipal Stadium. They are
 placeholders in the regional style until reference photos arrive, not
 likenesses. Their names show on the street banner as you pass and their plots

@@ -10,12 +10,12 @@ const marks = new Landmarks(land);
 const probe = { t: 1, y: 0, edge: 1e9 };
 
 describe('landmark plots', () => {
-  it('has the Jain temple, the bus stand and four more', () => {
+  it('has the Jain temple, both bus stations and four more', () => {
     const kinds = land.sites.map((s) => s.kind);
     expect(kinds).toContain('jain');
     expect(kinds).toContain('busstand');
-    expect(land.sites.length).toBe(6);
-    expect(new Set(land.sites.map((s) => s.name)).size).toBe(6);
+    expect(land.sites.length).toBe(7);
+    expect(new Set(land.sites.map((s) => s.name)).size).toBe(7);
   });
 
   it('converts between plot and world coordinates both ways, front towards the heading', () => {
@@ -70,8 +70,8 @@ describe('landmark plots', () => {
 });
 
 describe('landmark models', () => {
-  it('builds all six within a sensible triangle budget', () => {
-    expect(marks.models.length).toBe(6);
+  it('builds all seven within a sensible triangle budget', () => {
+    expect(marks.models.length).toBe(7);
     expect(marks.triangles).toBeGreaterThan(4000);
     expect(marks.triangles).toBeLessThan(40000);
     expect(marks.solids).toBeGreaterThan(100);
